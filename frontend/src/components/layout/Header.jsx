@@ -52,6 +52,87 @@ export default function Header() {
               <span style={{ fontSize: '0.8rem', color: 'var(--text-muted)' }}>...</span>
             ) : isAuthenticated && user ? (
               <>
+                {/* Student Navigation Links */}
+                {user.role === 'student' && (
+                  <>
+                    <Link
+                      to="/my-submissions"
+                      className="header-nav-link"
+                      style={{ fontSize: '0.825rem' }}
+                      aria-label="View your project submissions"
+                    >
+                      My Submissions
+                    </Link>
+                    <Link
+                      to="/my-access-requests"
+                      className="header-nav-link"
+                      style={{ fontSize: '0.825rem' }}
+                      aria-label="View your technical access requests"
+                    >
+                      My Access Requests
+                    </Link>
+                    <Link
+                      to="/submit-project"
+                      className="btn-primary"
+                      style={{ padding: '0.4rem 0.95rem', fontSize: '0.825rem' }}
+                      aria-label="Submit project for faculty review"
+                    >
+                      + Submit Project
+                    </Link>
+                  </>
+                )}
+
+                {/* Faculty Navigation Links */}
+                {user.role === 'faculty' && (
+                  <>
+                    <Link
+                      to="/review-dashboard"
+                      className="btn-secondary"
+                      style={{ padding: '0.4rem 0.95rem', fontSize: '0.825rem' }}
+                      aria-label="View faculty project review dashboard"
+                    >
+                      Review Dashboard
+                    </Link>
+                    <Link
+                      to="/access-requests"
+                      className="btn-secondary"
+                      style={{ padding: '0.4rem 0.95rem', fontSize: '0.825rem' }}
+                      aria-label="View supervised access requests queue"
+                    >
+                      Access Requests
+                    </Link>
+                  </>
+                )}
+
+                {/* Admin Navigation Links */}
+                {user.role === 'admin' && (
+                  <>
+                    <Link
+                      to="/review-dashboard"
+                      className="btn-secondary"
+                      style={{ padding: '0.4rem 0.95rem', fontSize: '0.825rem' }}
+                      aria-label="View institutional project review dashboard"
+                    >
+                      Review Dashboard
+                    </Link>
+                    <Link
+                      to="/access-requests"
+                      className="btn-secondary"
+                      style={{ padding: '0.4rem 0.95rem', fontSize: '0.825rem' }}
+                      aria-label="View institutional access requests queue"
+                    >
+                      Access Requests
+                    </Link>
+                    <Link
+                      to="/submit-project"
+                      className="btn-primary"
+                      style={{ padding: '0.4rem 0.95rem', fontSize: '0.825rem' }}
+                      aria-label="Submit project as administrator"
+                    >
+                      + Submit Project
+                    </Link>
+                  </>
+                )}
                 <Link to="/profile" className="header-user-btn" aria-label="View your student profile">
                   <span className="header-user-avatar">
                     {user.name ? user.name.charAt(0).toUpperCase() : 'U'}

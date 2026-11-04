@@ -5,21 +5,52 @@ import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import projectRoutes from './routes/projectRoutes.js';
 import authRoutes from './routes/authRoutes.js';
+import accessRequestRoutes from './routes/accessRequestRoutes.js';
+import verificationRoutes from './routes/verificationRoutes.js';
+
 import { generalLimiter } from './middlewares/rateLimiter.js';
 import { clientPromise } from './config/db.js';
 
 const app = express();
+
+// Disable X-Powered-By header to prevent server technology fingerprinting
+app.disable('x-powered-by');
 
 // Configure trust proxy with a deliberate setting (only in production or when explicitly configured)
 if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY === '1') {
   app.set('trust proxy', 1);
 }
 
-// Configure CORS strictly for the client origin with credentials enabled
-const clientOrigin = process.env.CLIENT_URL || 'http://localhost:5173';
+// Configure CORS for allowed client origins with credentials enabled
+const configuredOrigins = process.env.CLIENT_URL
+  ? process.env.CLIENT_URL.split(',').map((url) => url.trim().replace(/\/+$/, ''))
+  : ['http://localhost:5173', 'http://localhost:5174', 'http://127.0.0.1:5173', 'http://127.0.0.1:5174'];
+
 app.use(
   cors({
-    origin: clientOrigin,
+    origin: (origin, callback) => {
+      // Allow non-browser requests (e.g., server-to-server, curl, Postman, test scripts)
+      if (!origin) {
+        return callback(null, true);
+      }
+
+      // In non-production environments, allow any localhost or 127.0.0.1 port (e.g. Vite dynamic ports: 5173, 5174, etc.)
+      if (process.env.NODE_ENV !== 'production') {
+        const isLocalDev = /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+        if (isLocalDev) {
+          return callback(null, true);
+        }
+      }
+
+      // Match explicitly configured origins
+      const normalizedOrigin = origin.replace(/\/+$/, '');
+      if (configuredOrigins.includes(normalizedOrigin)) {
+        return callback(null, true);
+      }
+
+      // Disallow all other origins without crashing express
+      return callback(null, false);
+    },
     credentials: true,
   })
 );
@@ -89,6 +120,12 @@ app.use('/api/v1/auth', authRoutes);
 
 // Public Project Repository Routes (unauthenticated access preserved)
 app.use('/api/v1/projects', projectRoutes);
+
+// Private Resource Access Request & Permission Management Routes
+app.use('/api/v1/access-requests', accessRequestRoutes);
+
+// Public Academic Project Verification Routes (Phase 7D.2A)
+app.use('/api/v1/verify', verificationRoutes);
 
 // Catch-all 404 handler for unknown API routes
 app.use((req, res) => {

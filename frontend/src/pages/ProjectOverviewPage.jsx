@@ -1,7 +1,10 @@
 import { useState, useEffect, useCallback } from 'react';
-import { getProjectBySlug, API_BASE_URL } from '../services/api';
+import { getProjectBySlug, getProjectQrCodeUrl, getCanonicalVerificationUrl, API_BASE_URL } from '../services/api';
+import { copyToClipboard } from '../utils/clipboard';
 import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
+import PrivateDocumentsSection from '../components/projects/PrivateDocumentsSection';
+import PrintableLaboratoryBadgeModal from '../components/projects/PrintableLaboratoryBadgeModal';
 
 /**
  * Validates that an external or relative URL uses a safe protocol.
@@ -37,6 +40,21 @@ export default function ProjectOverviewPage({ slug }) {
   const [errorStatus, setErrorStatus] = useState(null); // 'not_found' | 'network_error' | 'invalid_data'
   const [errorMessage, setErrorMessage] = useState(null);
   const [retryNonce, setRetryNonce] = useState(0);
+  const [qrLoadFailed, setQrLoadFailed] = useState(false);
+  const [copyStatus, setCopyStatus] = useState('idle'); // 'idle' | 'copied' | 'error'
+  const [copyError, setCopyError] = useState(null);
+  const [isBadgeModalOpen, setIsBadgeModalOpen] = useState(false);
+
+  // Auto-dismiss copy status feedback after 2.5 seconds
+  useEffect(() => {
+    if (copyStatus === 'copied' || copyStatus === 'error') {
+      const timer = setTimeout(() => {
+        setCopyStatus('idle');
+        setCopyError(null);
+      }, 2500);
+      return () => clearTimeout(timer);
+    }
+  }, [copyStatus]);
 
   // Derived loading state prevents UI flash during slug transitions
   const isLoading = loadingSlug !== slug || (!project && !errorStatus);
@@ -47,8 +65,32 @@ export default function ProjectOverviewPage({ slug }) {
     setLoadingSlug(null);
     setErrorStatus(null);
     setErrorMessage(null);
+    setQrLoadFailed(false);
+    setCopyStatus('idle');
+    setCopyError(null);
     setRetryNonce((prev) => prev + 1);
   }, []);
+
+  const handleCopyVerificationLink = useCallback(async () => {
+    const targetUrl =
+      project?.canonicalUrl ||
+      (project?.qrCodeIdentifier ? getCanonicalVerificationUrl(project.qrCodeIdentifier) : '');
+
+    if (!targetUrl) {
+      setCopyStatus('error');
+      setCopyError('Canonical verification URL is not available.');
+      return;
+    }
+
+    try {
+      await copyToClipboard(targetUrl);
+      setCopyStatus('copied');
+      setCopyError(null);
+    } catch (err) {
+      setCopyStatus('error');
+      setCopyError(err?.message || 'Unable to copy link to clipboard.');
+    }
+  }, [project]);
 
   // Synchronize project data with public detail API
   useEffect(() => {
@@ -58,6 +100,7 @@ export default function ProjectOverviewPage({ slug }) {
     getProjectBySlug(cleanSlug, { signal: abortController.signal })
       .then((response) => {
         if (!ignore) {
+          setQrLoadFailed(false);
           const projectData = response?.data?.project;
 
           if (!projectData || typeof projectData !== 'object' || !projectData.title) {
@@ -289,7 +332,6 @@ export default function ProjectOverviewPage({ slug }) {
   const tags = Array.isArray(project.tags) ? project.tags : [];
   const hasSafeFlowchart = isSafeUrl(project.flowchartImageUrl);
   const hasSafeVideo = isSafeUrl(project.publicDemoVideoUrl);
-  const hasSafeQrAsset = isSafeUrl(project.qrCodeAssetUrl);
 
   return (
     <div className="project-detail-page">
@@ -496,6 +538,9 @@ export default function ProjectOverviewPage({ slug }) {
                 </div>
               )}
             </section>
+
+            {/* Confidential Technical Assets & Private Documents Section */}
+            <PrivateDocumentsSection projectId={project.id} slug={project.slug} />
           </main>
 
           {/* Sidebar Column */}
@@ -515,9 +560,145 @@ export default function ProjectOverviewPage({ slug }) {
               </div>
 
               <p className="sidebar-card-text">
-                Physical laboratory hardware prototypes are labeled with QR or NFC identifiers linking
-                evaluators directly to this public record.
+                Every approved academic project receives a canonical QR code and hardware identifier, linking physical laboratory prototypes directly to this public record.
               </p>
+
+              {/* Dynamic QR Code Asset Preview */}
+              {project.isApproved && project.id && !qrLoadFailed ? (
+                <div className="qr-asset-preview">
+                  <img
+                    src={getProjectQrCodeUrl(project.id, 'svg')}
+                    alt={`Official QR verification code for ${project.title}`}
+                    className="qr-asset-img"
+                    loading="lazy"
+                    onError={() => setQrLoadFailed(true)}
+                  />
+                  <span className="qr-asset-caption">Canonical Laboratory QR Code</span>
+
+                  {/* QR Download Actions */}
+                  <div className="qr-download-actions" role="group" aria-label="Download QR Code">
+                    <a
+                      href={getProjectQrCodeUrl(project.id, 'png', true)}
+                      className="btn-qr-download btn-qr-png"
+                      download={`eclab-qr-${project.qrCodeIdentifier}.png`}
+                      title={`Download PNG image for ${project.title}`}
+                      aria-label="Download QR code as PNG image"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                      </svg>
+                      <span>Download PNG</span>
+                    </a>
+                    <a
+                      href={getProjectQrCodeUrl(project.id, 'svg', true)}
+                      className="btn-qr-download btn-qr-svg"
+                      download={`eclab-qr-${project.qrCodeIdentifier}.svg`}
+                      title={`Download vector SVG for ${project.title}`}
+                      aria-label="Download QR code as vector SVG"
+                    >
+                      <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                        <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+                      </svg>
+                      <span>Download SVG</span>
+                    </a>
+                  </div>
+
+                  {/* One-click Copy Verification Link (Phase 7D.2D Step 3) */}
+                  {project.isApproved && project.qrCodeIdentifier && (
+                    <div className="qr-copy-action-wrapper">
+                      <button
+                        type="button"
+                        className={`btn-copy-verification-link ${copyStatus === 'copied' ? 'is-copied' : ''} ${copyStatus === 'error' ? 'is-error' : ''}`}
+                        onClick={handleCopyVerificationLink}
+                        aria-label="Copy canonical verification link to clipboard"
+                        title="Copy canonical verification link"
+                      >
+                        {copyStatus === 'copied' ? (
+                          <>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                              <polyline points="20 6 9 17 4 12" />
+                            </svg>
+                            <span>Copied Verification Link!</span>
+                          </>
+                        ) : copyStatus === 'error' ? (
+                          <>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
+                              <circle cx="12" cy="12" r="10" />
+                              <line x1="12" y1="8" x2="12" y2="12" />
+                              <line x1="12" y1="16" x2="12.01" y2="16" />
+                            </svg>
+                            <span>Copy Failed — Try Again</span>
+                          </>
+                        ) : (
+                          <>
+                            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                              <rect x="9" y="9" width="13" height="13" rx="2" ry="2" />
+                              <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+                            </svg>
+                            <span>Copy Verification Link</span>
+                          </>
+                        )}
+                      </button>
+                      {copyStatus === 'error' && copyError && (
+                        <div className="copy-feedback-msg error" role="alert">
+                          {copyError}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {/* Printable Laboratory QR Badge Action (Phase 7D.2D Step 5) */}
+                  {project.isApproved && project.qrCodeIdentifier && (
+                    <div className="qr-badge-action-wrapper">
+                      <button
+                        type="button"
+                        className="btn-print-badge-trigger"
+                        onClick={() => setIsBadgeModalOpen(true)}
+                        aria-label="Open printable laboratory QR badge preview"
+                        title="Print official laboratory QR badge"
+                      >
+                        <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                          <polyline points="6 9 6 2 18 2 18 9" />
+                          <path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />
+                          <rect x="6" y="14" width="12" height="8" />
+                        </svg>
+                        <span>Print Laboratory Badge</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : qrLoadFailed ? (
+                <div className="qr-asset-fallback" role="status">
+                  <span className="qr-fallback-icon" aria-hidden="true">ℹ</span>
+                  <span>Dynamic QR image preview unavailable. Canonical identifier remains valid.</span>
+                  {project.isApproved && project.qrCodeIdentifier && (
+                    <div className="qr-copy-action-wrapper" style={{ marginTop: '0.75rem', width: '100%' }}>
+                      <button
+                        type="button"
+                        className={`btn-copy-verification-link btn-copy-link-fallback ${copyStatus === 'copied' ? 'is-copied' : ''} ${copyStatus === 'error' ? 'is-error' : ''}`}
+                        onClick={handleCopyVerificationLink}
+                        aria-label="Copy canonical verification link to clipboard"
+                        title="Copy canonical verification link"
+                      >
+                        {copyStatus === 'copied' ? 'Copied Verification Link!' : 'Copy Verification Link'}
+                      </button>
+                    </div>
+                  )}
+                  {project.isApproved && project.qrCodeIdentifier && (
+                    <div className="qr-badge-action-wrapper" style={{ marginTop: '0.4rem', width: '100%' }}>
+                      <button
+                        type="button"
+                        className="btn-print-badge-trigger btn-print-badge-trigger-fallback"
+                        onClick={() => setIsBadgeModalOpen(true)}
+                        aria-label="Open printable laboratory QR badge preview"
+                        title="Print official laboratory QR badge"
+                      >
+                        Print Laboratory Badge
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ) : null}
 
               <div className="verification-details-list">
                 <div className="vfy-item">
@@ -526,6 +707,14 @@ export default function ProjectOverviewPage({ slug }) {
                     {project.qrCodeIdentifier || 'Identifier Pending'}
                   </span>
                 </div>
+                {project.qrCodeIdentifier && (
+                  <div className="vfy-item">
+                    <span className="vfy-label">Public Verification Route</span>
+                    <span className="vfy-link-text">
+                      <code>{`/verify/qr/${project.qrCodeIdentifier}`}</code>
+                    </span>
+                  </div>
+                )}
                 {project.laboratory && (
                   <div className="vfy-item">
                     <span className="vfy-label">Assigned Laboratory</span>
@@ -540,25 +729,40 @@ export default function ProjectOverviewPage({ slug }) {
                 )}
               </div>
 
-              {/* QR Code Asset Preview if available */}
-              {hasSafeQrAsset && (
-                <div className="qr-asset-preview">
-                  <img
-                    src={project.qrCodeAssetUrl}
-                    alt={`Physical prototype QR code for ${project.title}`}
-                    className="qr-asset-img"
-                    loading="lazy"
-                  />
-                  <span className="qr-asset-caption">Registered Physical Tag QR</span>
+              {/* Status Badge: Only when project is approved */}
+              {project.isApproved && (
+                <div className="vfy-verified-badge">
+                  <span className="vfy-check" aria-hidden="true">✓</span>
+                  <span>Verified Academic Registry Record</span>
                 </div>
               )}
 
-              <div className="vfy-verified-badge">
-                <span className="vfy-check" aria-hidden="true">✓</span>
-                <span>Approved Academic Laboratory Record</span>
-              </div>
+              {/* Clarification Notice */}
+              <p className="qr-scope-disclaimer">
+                <span className="qr-disclaimer-dot" aria-hidden="true">•</span>
+                <span>
+                  <strong>Registry Verification:</strong> Scanning this QR code verifies the peer-reviewed digital record in the EC LAB registry. It does not provide cryptographic hardware anti-cloning proof.
+                </span>
+              </p>
 
+              {/* Action Buttons */}
               <div className="sidebar-link-action">
+                {project.qrCodeIdentifier && (
+                  <Link
+                    to={`/verify/qr/${project.qrCodeIdentifier}`}
+                    className="btn-primary btn-open-verification"
+                    aria-label={`Open public verification record for ${project.title}`}
+                  >
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                      <rect x="3" y="3" width="7" height="7" />
+                      <rect x="14" y="3" width="7" height="7" />
+                      <rect x="3" y="14" width="7" height="7" />
+                      <path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h3v1h-3z" />
+                    </svg>
+                    <span>Open Verification Record</span>
+                  </Link>
+                )}
+
                 <Link to="/verify/demo-tag" className="btn-link-learn-verify">
                   <span>How Physical Verification Works</span>
                   <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
@@ -567,6 +771,7 @@ export default function ProjectOverviewPage({ slug }) {
                 </Link>
               </div>
             </div>
+
 
             {/* Academic Supervision & Team Members */}
             <div className="sidebar-card">
@@ -656,6 +861,15 @@ export default function ProjectOverviewPage({ slug }) {
             </div>
           </aside>
         </div>
+
+        {/* Printable Laboratory Badge Modal (Phase 7D.2D Step 5) */}
+        {isBadgeModalOpen && (
+          <PrintableLaboratoryBadgeModal
+            project={project}
+            isOpen={isBadgeModalOpen}
+            onClose={() => setIsBadgeModalOpen(false)}
+          />
+        )}
       </div>
     </div>
   );

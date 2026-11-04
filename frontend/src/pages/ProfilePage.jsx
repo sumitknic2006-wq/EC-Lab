@@ -109,6 +109,29 @@ export default function ProfilePage() {
         </div>
 
         <div className="profile-actions">
+          {(user.role === 'student' || user.role === 'admin') && (
+            <>
+              <Link to="/submit-project" className="btn-primary">
+                + Submit Project
+              </Link>
+              <Link to="/my-submissions" className="btn-secondary">
+                My Submissions
+              </Link>
+              <Link to="/my-access-requests" className="btn-secondary">
+                My Access Requests
+              </Link>
+            </>
+          )}
+          {(user.role === 'faculty' || user.role === 'admin') && (
+            <>
+              <Link to="/review-dashboard" className="btn-primary">
+                Review Dashboard
+              </Link>
+              <Link to="/access-requests" className="btn-secondary">
+                Access Requests
+              </Link>
+            </>
+          )}
           <Link to="/" className="btn-secondary">
             Browse Repository
           </Link>

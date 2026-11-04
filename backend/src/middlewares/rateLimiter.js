@@ -10,6 +10,7 @@ export const authLimiter = rateLimit({
   limit: 15, // 15 attempts per 15 minutes per IP
   standardHeaders: true, // Return RateLimit-* headers (RFC standard)
   legacyHeaders: false,
+  validate: { keyGeneratorIpFallback: false },
   keyGenerator: (req) => {
     // In non-production test environments, allow isolated probe keys via x-test-client-id
     if (process.env.NODE_ENV !== 'production' && req.headers['x-test-client-id']) {
@@ -33,6 +34,13 @@ export const generalLimiter = rateLimit({
   limit: 300,
   standardHeaders: true,
   legacyHeaders: false,
+  validate: { keyGeneratorIpFallback: false },
+  keyGenerator: (req) => {
+    if (process.env.NODE_ENV !== 'production' && req.headers['x-test-client-id']) {
+      return `general_test_${req.headers['x-test-client-id']}`;
+    }
+    return req.ip;
+  },
   skip: (req) => req.path === '/api/v1/health' || req.originalUrl?.startsWith('/api/v1/health'),
   message: {
     status: 'fail',
@@ -40,7 +48,30 @@ export const generalLimiter = rateLimit({
   },
 });
 
+/**
+ * Rate limiter for public QR code verification and QR image endpoints.
+ * Protects against high-frequency enumeration and denial-of-service.
+ */
+export const qrVerificationLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000, // 15 minutes
+  limit: 60, // 60 verification requests per 15 minutes per IP
+  standardHeaders: true,
+  legacyHeaders: false,
+  validate: { keyGeneratorIpFallback: false },
+  keyGenerator: (req) => {
+    if (process.env.NODE_ENV !== 'production' && req.headers['x-test-client-id']) {
+      return `qr_test_${req.headers['x-test-client-id']}`;
+    }
+    return req.ip;
+  },
+  message: {
+    status: 'fail',
+    message: 'Too many verification requests. Please try again after 15 minutes.',
+  },
+});
+
 export default {
   authLimiter,
   generalLimiter,
+  qrVerificationLimiter,
 };

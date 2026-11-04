@@ -207,6 +207,376 @@ export function getProjectBySlug(slug, options = {}) {
   return apiRequest(endpoint, options);
 }
 
+/**
+ * Submits a new academic project for faculty review (student or admin role required).
+ * Automatically attaches the in-memory CSRF token via apiRequest.
+ *
+ * @param {Object} payload - Project submission details
+ * @returns {Promise<{ status: string, message: string, data: { project: Object } }>}
+ */
+export function submitProject(payload) {
+  if (!payload || typeof payload !== 'object') {
+    const error = new Error('Project submission payload is required');
+    error.status = 400;
+    return Promise.reject(error);
+  }
+
+  return apiRequest('/api/v1/projects', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Retrieves the authenticated student's own project submissions (pending & reviewed).
+ *
+ * @param {Object} [params]
+ * @param {number} [params.page] - Page number (1-based)
+ * @param {number} [params.limit] - Page size limit (up to 50)
+ * @param {AbortSignal} [params.signal] - Optional fetch abort signal
+ * @returns {Promise<{ status: string, data: { submissions: Array, pagination: Object } }>}
+ */
+export function getMySubmissions(params = {}) {
+  const { page, limit, signal } = params;
+  const searchParams = new URLSearchParams();
+
+  if (page) searchParams.append('page', String(page));
+  if (limit) searchParams.append('limit', String(limit));
+
+  const queryString = searchParams.toString();
+  const endpoint = `/api/v1/projects/my-submissions${queryString ? `?${queryString}` : ''}`;
+
+  return apiRequest(endpoint, { signal });
+}
+
+/**
+ * Retrieves the faculty/admin project review queue with optional status & department filters.
+ * Scoped by server session (faculty sees assigned guides; admin has global queue).
+ *
+ * @param {Object} [params]
+ * @param {number} [params.page] - Page number (1-based)
+ * @param {number} [params.limit] - Page size limit (up to 50)
+ * @param {string} [params.status] - Status filter ('submitted', 'under_review', 'approved', 'rejected', or 'all')
+ * @param {string} [params.department] - Academic department filter
+ * @param {AbortSignal} [params.signal] - Optional fetch abort signal
+ * @returns {Promise<{ status: string, data: { projects: Array, pagination: Object } }>}
+ */
+export function getReviewQueue(params = {}) {
+  const { page, limit, status, department, signal } = params;
+  const searchParams = new URLSearchParams();
+
+  if (page) searchParams.append('page', String(page));
+  if (limit) searchParams.append('limit', String(limit));
+  if (status && typeof status === 'string' && status.trim()) {
+    searchParams.append('status', status.trim().toLowerCase());
+  }
+  if (department && typeof department === 'string' && department.trim()) {
+    searchParams.append('department', department.trim());
+  }
+
+  const queryString = searchParams.toString();
+  const endpoint = `/api/v1/projects/review-queue${queryString ? `?${queryString}` : ''}`;
+
+  return apiRequest(endpoint, { signal });
+}
+
+/**
+ * Advances or finalizes project review lifecycle (faculty or admin role required).
+ * Supports valid transitions: submitted -> under_review -> approved | rejected.
+ * Automatically attaches the in-memory CSRF token via apiRequest.
+ *
+ * @param {string} projectId - Mongoose ObjectId of the project
+ * @param {Object|string} decision - Review decision payload ({ status, reviewFeedback } or status string)
+ * @returns {Promise<{ status: string, message: string, data: { project: Object } }>}
+ */
+export function reviewProject(projectId, decision) {
+  if (!projectId || typeof projectId !== 'string' || !projectId.trim()) {
+    const error = new Error('Project ID is required');
+    error.status = 400;
+    return Promise.reject(error);
+  }
+  if (!decision || (typeof decision !== 'object' && typeof decision !== 'string')) {
+    const error = new Error('Review decision is required');
+    error.status = 400;
+    return Promise.reject(error);
+  }
+
+  const payload = typeof decision === 'string' ? { status: decision } : decision;
+  const encodedId = encodeURIComponent(projectId.trim());
+  const endpoint = `/api/v1/projects/${encodedId}/review`;
+
+  return apiRequest(endpoint, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Checks the authenticated user's access permissions and active request state for a project.
+ *
+ * @param {string} projectId - Project identifier or slug
+ * @param {Object} [options] - Optional fetch options (e.g. signal)
+ * @returns {Promise<{ status: string, data: { access: Object } }>}
+ */
+export function getProjectAccessStatus(projectId, options = {}) {
+  if (!projectId || typeof projectId !== 'string') {
+    return Promise.reject(new Error('Project ID is required'));
+  }
+  const encodedId = encodeURIComponent(projectId.trim());
+  return apiRequest(`/api/v1/projects/${encodedId}/access-status`, options);
+}
+
+/**
+ * Lists private document metadata for an authorized user.
+ * Server strictly verifies 'view_private_docs' access before returning metadata.
+ *
+ * @param {string} projectId - Project identifier or slug
+ * @param {Object} [options] - Optional fetch options (e.g. signal)
+ * @returns {Promise<{ status: string, data: { files: Array } }>}
+ */
+export function getProjectPrivateFiles(projectId, options = {}) {
+  if (!projectId || typeof projectId !== 'string') {
+    return Promise.reject(new Error('Project ID is required'));
+  }
+  const encodedId = encodeURIComponent(projectId.trim());
+  return apiRequest(`/api/v1/projects/${encodedId}/files`, options);
+}
+
+/**
+ * Submits an access request for a project's private assets.
+ * Requires authentication and valid CSRF token.
+ *
+ * @param {string} projectId - Project identifier or slug
+ * @param {Object} data - Request payload
+ * @param {string} data.purpose - Explanation for requested access (10-500 chars)
+ * @param {string} [data.accessLevel='view_private_docs'] - 'view_private_docs' or 'download_schematics_and_code'
+ * @returns {Promise<{ status: string, message: string, data: { request: Object } }>}
+ */
+export function submitAccessRequest(projectId, data = {}) {
+  if (!projectId || typeof projectId !== 'string') {
+    return Promise.reject(new Error('Project ID is required'));
+  }
+  const encodedId = encodeURIComponent(projectId.trim());
+  return apiRequest(`/api/v1/projects/${encodedId}/access-requests`, {
+    method: 'POST',
+    body: JSON.stringify({
+      purpose: data.purpose,
+      accessLevel: data.accessLevel || 'view_private_docs',
+    }),
+  });
+}
+
+/**
+ * Generates an authorized, short-lived presigned download URL for a private file.
+ * Strictly verifies 'download_schematics_and_code' access permission.
+ *
+ * @param {string} projectId - Project identifier or slug
+ * @param {string} fileId - Private document subdocument ID
+ * @returns {Promise<{ status: string, data: { downloadUrl: string, expiresInSeconds: number, file: Object } }>}
+ */
+export function downloadProjectPrivateFile(projectId, fileId) {
+  if (!projectId || typeof projectId !== 'string') {
+    return Promise.reject(new Error('Project ID is required'));
+  }
+  if (!fileId || typeof fileId !== 'string') {
+    return Promise.reject(new Error('File ID is required'));
+  }
+  const encodedProjId = encodeURIComponent(projectId.trim());
+  const encodedFileId = encodeURIComponent(fileId.trim());
+  return apiRequest(`/api/v1/projects/${encodedProjId}/files/${encodedFileId}/download`);
+}
+
+/**
+ * Retrieves the current authenticated user's access requests across all projects.
+ *
+ * @param {Object} [params]
+ * @param {number} [params.page] - Page number
+ * @param {number} [params.limit] - Page limit
+ * @param {string} [params.status] - Filter by status ('pending', 'approved', 'rejected', 'revoked', 'expired')
+ * @param {AbortSignal} [params.signal] - Optional fetch signal
+ * @returns {Promise<{ status: string, data: { requests: Array, pagination: Object } }>}
+ */
+export function getMyAccessRequests(params = {}) {
+  const { page, limit, status, signal } = params;
+  const searchParams = new URLSearchParams();
+
+  if (page) searchParams.append('page', String(page));
+  if (limit) searchParams.append('limit', String(limit));
+  if (status && typeof status === 'string' && status.trim() && status !== 'all') {
+    searchParams.append('status', status.trim().toLowerCase());
+  }
+
+  const queryString = searchParams.toString();
+  const endpoint = `/api/v1/access-requests/my-requests${queryString ? `?${queryString}` : ''}`;
+  return apiRequest(endpoint, { signal });
+}
+
+/**
+ * Retrieves the faculty/admin access request review queue.
+ * Scoped by server session: faculty sees requests for supervised projects only;
+ * admin has global institutional queue access.
+ *
+ * @param {Object} [params]
+ * @param {number} [params.page] - Page number
+ * @param {number} [params.limit] - Page limit
+ * @param {string} [params.status] - Filter by status ('pending', 'approved', 'rejected', 'revoked', 'expired', or 'all')
+ * @param {string} [params.projectId] - Optional project ID filter
+ * @param {AbortSignal} [params.signal] - Optional fetch signal
+ * @returns {Promise<{ status: string, data: { requests: Array, pagination: Object } }>}
+ */
+export function getAccessRequestQueue(params = {}) {
+  const { page, limit, status, projectId, signal } = params;
+  const searchParams = new URLSearchParams();
+
+  if (page) searchParams.append('page', String(page));
+  if (limit) searchParams.append('limit', String(limit));
+  if (status && typeof status === 'string' && status.trim()) {
+    searchParams.append('status', status.trim().toLowerCase());
+  }
+  if (projectId && typeof projectId === 'string' && projectId.trim()) {
+    searchParams.append('projectId', projectId.trim());
+  }
+
+  const queryString = searchParams.toString();
+  const endpoint = `/api/v1/access-requests/queue${queryString ? `?${queryString}` : ''}`;
+  return apiRequest(endpoint, { signal });
+}
+
+/**
+ * Approves a pending access request with an optional future expiry timestamp.
+ *
+ * @param {string} requestId - Access request ObjectId
+ * @param {Object} [data] - Approval options
+ * @param {string|Date} [data.expiresAt] - Optional ISO expiration timestamp
+ * @returns {Promise<{ status: string, message: string, data: { grant: Object } }>}
+ */
+export function approveAccessRequest(requestId, data = {}) {
+  if (!requestId || typeof requestId !== 'string') {
+    return Promise.reject(new Error('Request ID is required'));
+  }
+  const encodedId = encodeURIComponent(requestId.trim());
+  return apiRequest(`/api/v1/access-requests/${encodedId}/approve`, {
+    method: 'PATCH',
+    body: JSON.stringify(data),
+  });
+}
+
+/**
+ * Rejects a pending access request with mandatory constructive feedback reason.
+ *
+ * @param {string} requestId - Access request ObjectId
+ * @param {Object} data - Rejection payload
+ * @param {string} data.reason - Required rejection explanation
+ * @returns {Promise<{ status: string, message: string, data: { record: Object } }>}
+ */
+export function rejectAccessRequest(requestId, data = {}) {
+  if (!requestId || typeof requestId !== 'string') {
+    return Promise.reject(new Error('Request ID is required'));
+  }
+  if (!data?.reason || typeof data.reason !== 'string' || !data.reason.trim()) {
+    return Promise.reject(new Error('A rejection reason is required'));
+  }
+  const encodedId = encodeURIComponent(requestId.trim());
+  return apiRequest(`/api/v1/access-requests/${encodedId}/reject`, {
+    method: 'PATCH',
+    body: JSON.stringify({ reason: data.reason.trim() }),
+  });
+}
+
+/**
+ * Revokes an existing approved access grant with mandatory reason.
+ *
+ * @param {string} grantId - Access grant ObjectId
+ * @param {Object} data - Revocation payload
+ * @param {string} data.reason - Required revocation reason
+ * @returns {Promise<{ status: string, message: string, data: { record: Object } }>}
+ */
+export function revokeAccessGrant(grantId, data = {}) {
+  if (!grantId || typeof grantId !== 'string') {
+    return Promise.reject(new Error('Grant ID is required'));
+  }
+  if (!data?.reason || typeof data.reason !== 'string' || !data.reason.trim()) {
+    return Promise.reject(new Error('A revocation reason is required'));
+  }
+  const encodedId = encodeURIComponent(grantId.trim());
+  return apiRequest(`/api/v1/access-requests/${encodedId}/revoke`, {
+    method: 'PATCH',
+    body: JSON.stringify({ reason: data.reason.trim() }),
+  });
+}
+
+/**
+ * Public Academic Project Verification API (Phase 7D.2A)
+ * Queries the public verification endpoint by unique QR identifier.
+ *
+ * @param {string} identifier - Unique QR code identifier
+ * @param {Object} [options] - Optional fetch options
+ * @returns {Promise<{ status: string, data: { verification: Object, project: Object } }>}
+ */
+export function verifyProjectByQr(identifier, options = {}) {
+  if (!identifier || typeof identifier !== 'string' || !identifier.trim()) {
+    return Promise.reject(new Error('QR code identifier is required'));
+  }
+  const cleanId = encodeURIComponent(identifier.trim());
+  return apiRequest(`/api/v1/verify/qr/${cleanId}`, options);
+}
+
+/**
+ * Builds the dynamic QR code image URL for an approved project.
+ *
+ * @param {string} projectId - Mongoose ObjectId of the project
+ * @param {string} [format='svg'] - 'svg' or 'png'
+ * @param {boolean} [download=false] - When true, triggers browser download attachment
+ * @returns {string} Fully qualified URL to fetch the QR image
+ */
+export function getProjectQrCodeUrl(projectId, format = 'svg', download = false) {
+  if (!projectId || typeof projectId !== 'string') {
+    return '';
+  }
+  const cleanId = encodeURIComponent(projectId.trim());
+  const params = new URLSearchParams();
+  if (format) {
+    params.set('format', format.trim().toLowerCase());
+  }
+  if (download) {
+    params.set('download', 'true');
+  }
+  const queryString = params.toString() ? `?${params.toString()}` : '';
+  return `${API_BASE_URL}/api/v1/projects/${cleanId}/qrcode${queryString}`;
+}
+
+/**
+ * Resolves the canonical public verification URL for a given QR code identifier.
+ * Uses window.location.origin in browser environments to match the host.
+ *
+ * @param {string} qrCodeIdentifier - Unique QR code identifier
+ * @returns {string} Fully qualified canonical verification URL, or empty string if invalid
+ */
+export function getCanonicalVerificationUrl(qrCodeIdentifier) {
+  if (!qrCodeIdentifier || typeof qrCodeIdentifier !== 'string' || !qrCodeIdentifier.trim()) {
+    return '';
+  }
+  const cleanId = encodeURIComponent(qrCodeIdentifier.trim());
+  const origin = typeof window !== 'undefined' && window.location?.origin
+    ? window.location.origin
+    : (import.meta.env?.VITE_APP_URL || 'http://localhost:5173');
+  return `${origin.replace(/\/+$/, '')}/verify/qr/${cleanId}`;
+}
+
+/**
+ * Validates the format of a QR code identifier on the client.
+ * Safe format: 5 to 64 alphanumeric characters, underscores, and hyphens.
+ *
+ * @param {string} identifier - Candidate QR identifier
+ * @returns {boolean} True if format matches valid specification
+ */
+export function isValidQrIdentifier(identifier) {
+  if (!identifier || typeof identifier !== 'string') {
+    return false;
+  }
+  return /^[A-Za-z0-9_-]{5,64}$/.test(identifier.trim());
+}
+
 export default {
   API_BASE_URL,
   apiRequest,
@@ -220,6 +590,24 @@ export default {
   logout,
   getProjects,
   getProjectBySlug,
+  submitProject,
+  getMySubmissions,
+  getReviewQueue,
+  reviewProject,
+  getProjectAccessStatus,
+  getProjectPrivateFiles,
+  submitAccessRequest,
+  downloadProjectPrivateFile,
+  getMyAccessRequests,
+  getAccessRequestQueue,
+  approveAccessRequest,
+  rejectAccessRequest,
+  revokeAccessGrant,
+  verifyProjectByQr,
+  getProjectQrCodeUrl,
+  getCanonicalVerificationUrl,
+  isValidQrIdentifier,
 };
+
 
 
