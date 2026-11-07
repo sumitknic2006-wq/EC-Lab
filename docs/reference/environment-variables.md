@@ -133,7 +133,8 @@ This document provides a comprehensive technical reference for all configuration
   - If AWS credentials are missing and `AWS_S3_MOCK !== 'true'`:
     - In `NODE_ENV === 'production'`, it returns `{ valid: false, mode: 'unconfigured_production', error: 'AWS S3 storage is not configured for production environment.' }`.
     - In non-production, it returns `{ valid: true, mode: 'mock' }`.
-  - If `AWS_S3_MOCK === 'true'`, `validateStorageConfig()` returns `{ valid: true, mode: 'mock' }` regardless of `NODE_ENV`. *(Note: For true production deployments, ensure AWS credentials and bucket name are fully configured and AWS_S3_MOCK is omitted or set to false to avoid ephemeral in-memory storage).*
+  - In `NODE_ENV === 'production'`, `AWS_S3_MOCK === 'true'` is strictly prohibited and returns `{ valid: false, mode: 'mock_prohibited_in_production', error: 'AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.' }`.
+  - In non-production environments (`NODE_ENV !== 'production'`), `AWS_S3_MOCK === 'true'` activates the in-memory mock storage mode, returning `{ valid: true, mode: 'mock' }`.
 
 ### `AWS_S3_PRESIGNED_EXPIRATION_SECONDS`
 * **Definition**: Validity lifetime (in seconds) of generated S3 presigned `GetObject` URLs for viewing or downloading attachments.

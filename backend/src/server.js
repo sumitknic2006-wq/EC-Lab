@@ -5,11 +5,20 @@ dotenv.config();
 
 import app from './app.js';
 import connectDB from './config/db.js';
+import { validateStorageConfig } from './services/s3StorageService.js';
 
 const PORT = process.env.PORT || 5001;
 
 const startServer = async () => {
   try {
+    // In production, validate S3 storage configuration before accepting requests
+    if (process.env.NODE_ENV === 'production') {
+      const storageConfig = validateStorageConfig();
+      if (!storageConfig.valid) {
+        throw new Error(`In production, ${storageConfig.error}`);
+      }
+    }
+
     // Connect to MongoDB before accepting incoming requests
     await connectDB();
 

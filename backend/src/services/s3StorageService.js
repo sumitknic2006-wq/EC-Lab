@@ -49,6 +49,17 @@ export function isS3Configured() {
  * Returns mode ('s3' | 'mock') or throws/returns clear error on misconfiguration.
  */
 export function validateStorageConfig() {
+  const isProduction = process.env.NODE_ENV === 'production';
+
+  // In production, mock storage is strictly prohibited
+  if (isProduction && process.env.AWS_S3_MOCK === 'true') {
+    return {
+      valid: false,
+      mode: 'mock_prohibited_in_production',
+      error: 'AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
+    };
+  }
+
   if (isS3Configured()) {
     return { valid: true, mode: 's3' };
   }
@@ -60,7 +71,7 @@ export function validateStorageConfig() {
     process.env.AWS_S3_BUCKET_NAME
   );
 
-  if (hasPartialConfig) {
+  if (hasPartialConfig && process.env.AWS_S3_MOCK !== 'true') {
     return {
       valid: false,
       mode: 'misconfigured',
@@ -68,7 +79,7 @@ export function validateStorageConfig() {
     };
   }
 
-  if (process.env.NODE_ENV === 'production' && process.env.AWS_S3_MOCK !== 'true') {
+  if (isProduction) {
     return {
       valid: false,
       mode: 'unconfigured_production',
