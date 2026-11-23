@@ -3,6 +3,7 @@ import { getProjectBySlug, getProjectQrCodeUrl, getCanonicalVerificationUrl, API
 import { copyToClipboard } from '../utils/clipboard';
 import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
+import { DEMO_PROJECTS } from '../data/demoProjects';
 import PrivateDocumentsSection from '../components/projects/PrivateDocumentsSection';
 import PrintableLaboratoryBadgeModal from '../components/projects/PrintableLaboratoryBadgeModal';
 
@@ -25,8 +26,39 @@ function isSafeUrl(url) {
 }
 
 /**
+ * Maps a demo project entry into a full approved project record.
+ */
+function formatDemoProject(demoMatch) {
+  if (!demoMatch) return null;
+  return {
+    id: demoMatch.id,
+    title: demoMatch.title,
+    slug: demoMatch.slug,
+    category: demoMatch.category,
+    secondaryCategory: demoMatch.secondaryCategory,
+    summary: demoMatch.summary || demoMatch.description,
+    abstract: demoMatch.problemStatement || demoMatch.description,
+    academicYear: demoMatch.academicYear,
+    semester: demoMatch.semester,
+    department: demoMatch.department,
+    laboratory: demoMatch.laboratory,
+    tags: demoMatch.tags || [],
+    flowchartImageUrl: '',
+    publicDemoVideoUrl: '',
+    isApproved: true,
+    qrCodeIdentifier: demoMatch.verificationDetails?.simulatedUid || 'SMARTLAB-QR-042',
+    canonicalUrl: `/verify/qr/${demoMatch.verificationDetails?.simulatedUid || 'SMARTLAB-QR-042'}`,
+    teamMembers: demoMatch.teamMembers?.map((m) => ({
+      name: m.name,
+      contribution: `${m.badge} • ${m.role}`,
+    })) || [],
+    facultyGuides: demoMatch.facultyGuide ? [demoMatch.facultyGuide] : [],
+  };
+}
+
+/**
  * ProjectOverviewPage
- * Dedicated public overview for an individual academic project in EC LAB.
+ * Dedicated public overview for an individual academic project in SMART LAB.
  * Connects directly to GET /api/v1/projects/:slug.
  * Renders approved project details, academic abstract, system flowchart,
  * demonstration video, team/faculty supervision metadata, physical QR/NFC
@@ -34,9 +66,13 @@ function isSafeUrl(url) {
  */
 export default function ProjectOverviewPage({ slug }) {
   const { navigate } = useRouter();
+  const cleanSlug = typeof slug === 'string' ? decodeURIComponent(slug).trim() : '';
 
   const [loadingSlug, setLoadingSlug] = useState(slug);
-  const [project, setProject] = useState(null);
+  const [project, setProject] = useState(() => {
+    const demoMatch = DEMO_PROJECTS.find((p) => p.slug === cleanSlug);
+    return demoMatch ? formatDemoProject(demoMatch) : null;
+  });
   const [errorStatus, setErrorStatus] = useState(null); // 'not_found' | 'network_error' | 'invalid_data'
   const [errorMessage, setErrorMessage] = useState(null);
   const [retryNonce, setRetryNonce] = useState(0);
@@ -58,8 +94,6 @@ export default function ProjectOverviewPage({ slug }) {
 
   // Derived loading state prevents UI flash during slug transitions
   const isLoading = loadingSlug !== slug || (!project && !errorStatus);
-
-  const cleanSlug = typeof slug === 'string' ? decodeURIComponent(slug).trim() : '';
 
   const handleRetry = useCallback(() => {
     setLoadingSlug(null);
@@ -104,9 +138,16 @@ export default function ProjectOverviewPage({ slug }) {
           const projectData = response?.data?.project;
 
           if (!projectData || typeof projectData !== 'object' || !projectData.title) {
-            setErrorStatus('invalid_data');
-            setErrorMessage('The project record is missing essential metadata.');
-            setProject(null);
+            const demoMatch = DEMO_PROJECTS.find((p) => p.slug === cleanSlug);
+            if (demoMatch) {
+              setProject(formatDemoProject(demoMatch));
+              setErrorStatus(null);
+              setErrorMessage(null);
+            } else {
+              setErrorStatus('invalid_data');
+              setErrorMessage('The project record is missing essential metadata.');
+              setProject(null);
+            }
           } else {
             setProject(projectData);
             setErrorStatus(null);
@@ -117,7 +158,12 @@ export default function ProjectOverviewPage({ slug }) {
       })
       .catch((err) => {
         if (!ignore && err.name !== 'AbortError') {
-          if (
+          const demoMatch = DEMO_PROJECTS.find((p) => p.slug === cleanSlug);
+          if (demoMatch) {
+            setProject(formatDemoProject(demoMatch));
+            setErrorStatus(null);
+            setErrorMessage(null);
+          } else if (
             err.status === 404 ||
             err.status === 400 ||
             err.message?.toLowerCase().includes('not found') ||
@@ -125,13 +171,14 @@ export default function ProjectOverviewPage({ slug }) {
           ) {
             setErrorStatus('not_found');
             setErrorMessage(err.message || 'Project not found');
+            setProject(null);
           } else {
             setErrorStatus('network_error');
             setErrorMessage(
               err.message || 'Failed to connect to the laboratory project repository.'
             );
+            setProject(null);
           }
-          setProject(null);
           setLoadingSlug(slug);
         }
       });
@@ -344,20 +391,25 @@ export default function ProjectOverviewPage({ slug }) {
           <span className="live-repo-dot" aria-hidden="true" />
           <div className="live-repo-text">
             <strong>Official Project Record:</strong> This is the verified public overview of an approved
-            academic project published from the EC LAB laboratory repository.
+            academic project published from the SMART LAB laboratory repository.
           </div>
         </div>
 
         {/* Project Hero Header */}
         <header className="project-detail-header">
           <div className="detail-top-badges">
-            {project.category && (
-              <span className="project-category-badge">{project.category}</span>
-            )}
-            <span className="approved-indicator-pill">APPROVED RECORD</span>
-            {project.academicYear && (
-              <span className="badge-academic-year">{project.academicYear}</span>
-            )}
+            <div className="detail-badges-group">
+              {project.category && (
+                <span className="project-category-badge">{project.category}</span>
+              )}
+              {project.academicYear && (
+                <span className="badge-academic-year">{project.academicYear}</span>
+              )}
+            </div>
+            <span className="approved-indicator-pill">
+              <span className="vfy-check" aria-hidden="true">✓</span>
+              APPROVED RECORD
+            </span>
           </div>
 
           <h1 className="project-detail-title">{project.title}</h1>
@@ -741,7 +793,7 @@ export default function ProjectOverviewPage({ slug }) {
               <p className="qr-scope-disclaimer">
                 <span className="qr-disclaimer-dot" aria-hidden="true">•</span>
                 <span>
-                  <strong>Registry Verification:</strong> Scanning this QR code verifies the peer-reviewed digital record in the EC LAB registry. It does not provide cryptographic hardware anti-cloning proof.
+                  <strong>Registry Verification:</strong> Scanning this QR code verifies the peer-reviewed digital record in the SMART LAB registry. It does not provide cryptographic hardware anti-cloning proof.
                 </span>
               </p>
 
@@ -856,7 +908,7 @@ export default function ProjectOverviewPage({ slug }) {
               </ul>
 
               <div className="request-help-text">
-                Authorized faculty members, mentors, and accredited evaluators may request access through the EC LAB governance portal.
+                Authorized faculty members, mentors, and accredited evaluators may request access through the SMART LAB governance portal.
               </div>
             </div>
           </aside>

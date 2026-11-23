@@ -49,52 +49,65 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="auth-page-wrapper">
-      <div className="auth-card">
-        <div className="auth-header">
-          <div className="auth-badge">
-            <span className="badge-dot" />
-            Institutional Access
-          </div>
-          <h1 className="auth-title">Sign In</h1>
-          <p className="auth-subtitle">
-            Access the EC LAB Academic Project Repository & Verified Workflows
-          </p>
+    <div className="ms-auth-wrapper">
+      <div className="ms-auth-card">
+        {/* Centered Microsoft-style Logo */}
+        <div className="ms-brand-header">
+          <img
+            src="/images/smart-lab-icon.png"
+            alt="SMART LAB"
+            className="ms-brand-logo"
+            width="36"
+            height="36"
+          />
+          <span className="ms-brand-title">
+            SMART <span className="ms-brand-accent">LAB</span>
+          </span>
         </div>
 
+        {/* Headings */}
+        <h1 className="ms-card-title">Sign in</h1>
+        <p className="ms-card-subtitle">
+          to continue to SMART LAB Academic Repository
+        </p>
+
         {errorMessage && (
-          <div className="auth-alert auth-alert-error" role="alert">
+          <div className="auth-alert auth-alert-error" role="alert" style={{ marginBottom: '1.25rem' }}>
             {errorMessage}
           </div>
         )}
 
-        <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-email">
-              Academic Email
-            </label>
-            <input
-              id="login-email"
-              type="email"
-              className="form-input"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="alex.rivera@eclab.edu"
-              autoComplete="email"
-              required
-              disabled={loading}
-            />
+        <form className="ms-form" onSubmit={handleSubmit} noValidate>
+          {/* Microsoft Floating Label Email Field */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="login-email">
+                Academic Email
+              </label>
+              <input
+                id="login-email"
+                type="email"
+                className="ms-field-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="alex.rivera@eclab.edu"
+                autoComplete="email"
+                required
+                disabled={loading}
+              />
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="login-password">
-              Password
-            </label>
-            <div className="form-input-wrapper">
+          {/* Microsoft Floating Label Password Field */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="login-password">
+                Password
+              </label>
               <input
                 id="login-password"
                 type={showPassword ? 'text' : 'password'}
-                className="form-input has-toggle"
+                className="ms-field-input ms-has-toggle"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
@@ -104,7 +117,7 @@ export default function LoginPage() {
               />
               <button
                 type="button"
-                className="btn-password-toggle"
+                className="ms-toggle-btn"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 tabIndex={0}
@@ -126,23 +139,33 @@ export default function LoginPage() {
 
           <button
             type="submit"
-            className="btn-primary auth-submit-btn"
+            className="ms-primary-btn"
             disabled={loading}
           >
-            {loading ? 'Authenticating...' : 'Sign In to EC LAB'}
+            {loading ? 'Authenticating...' : 'Sign in'}
           </button>
         </form>
 
-        <div className="auth-notice-box">
-          <strong>Academic Credentials Notice:</strong> Server-side sessions are strictly verified via MongoDB with HTTP-only cookies and in-memory CSRF defense.
-        </div>
-
-        <div className="auth-footer">
+        <div className="ms-helper-row">
           Don&apos;t have an account?{' '}
-          <Link to="/signup" className="auth-link">
+          <Link to="/signup" className="ms-link">
             Register as Student
           </Link>
         </div>
+      </div>
+
+      {/* Microsoft-style Page Footer */}
+      <div className="ms-page-footer">
+        <div className="ms-footer-links">
+          <a href="#workflow" className="ms-footer-link">Institutional Access</a>
+          <span className="ms-footer-dot">•</span>
+          <a href="#capabilities" className="ms-footer-link">Terms of Use</a>
+          <span className="ms-footer-dot">•</span>
+          <a href="#projects" className="ms-footer-link">Privacy &amp; Security</a>
+        </div>
+        <p className="ms-footer-disclaimer">
+          Use private browsing if this is not your personal laboratory workstation.
+        </p>
       </div>
     </div>
   );

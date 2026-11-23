@@ -1,285 +1,251 @@
 import { useState } from 'react';
+import { Link } from '../../routes/router';
+import { useRouter } from '../../routes/useRouter';
 
 /**
- * HeroSection
- * Recreates the exact luminous light SaaS aesthetic from the reference image:
- * - Top pill badge: "• Multi-channel Academic Lab v2.0 is live"
- * - Centered bold headline with gradient accent
- * - Dual pill CTAs ("Start as Student →", "Watch Live Demo →")
- * - Central interactive dashboard showcase with connected hubs, +24% growth velocity sparkline
- * - Overlapping floating search capsule with tab pills
- * - Institutional logo cloud
+ * HeroSection Component - Exact PharmEasy Diagnostics Template
+ * Based on https://pharmeasy.in/diagnostics:
+ * 1. Sky blue gradient background
+ * 2. Big bold heading: "Earliest Slot: 1:00 PM, Today"
+ * 3. Central rounded search capsule with teal "Search" button
+ * 4. 4 quick-action cards row (All Tests, Packages, Physical Tag, Submit Project)
+ * 5. "Book Lab Test Online with PharmEasy" 3 colorful promotional showcase banners
  */
 export default function HeroSection() {
-  const [activeTab, setActiveTab] = useState('All');
-  const [searchQuery, setSearchQuery] = useState('');
+  const { navigate } = useRouter();
+  const [searchKeyword, setSearchKeyword] = useState('');
 
-  const tabs = [
-    { id: 'All', label: 'All', icon: '🌐' },
-    { id: 'Translate', label: 'Translate', icon: '文' },
-    { id: 'Calendar', label: 'Calendar', icon: '📅' },
-    { id: 'Document', label: 'Document', icon: '📄' },
-    { id: 'Map', label: 'Map', icon: '📍' },
-  ];
+  const handleSearchSubmit = (e) => {
+    e.preventDefault();
+    const query = searchKeyword.trim();
+    const projectsSection = document.getElementById('projects');
+    if (projectsSection) {
+      const repoInput = projectsSection.querySelector('input[type="text"]');
+      if (repoInput) {
+        repoInput.value = query;
+        repoInput.dispatchEvent(new Event('input', { bubbles: true }));
+      }
+      projectsSection.scrollIntoView({ behavior: 'smooth' });
+    } else {
+      navigate('/#projects');
+    }
+  };
+
+  const handleQuickFilter = (category) => {
+    const projectsSection = document.getElementById('projects');
+    if (projectsSection) {
+      projectsSection.scrollIntoView({ behavior: 'smooth' });
+      const buttons = projectsSection.querySelectorAll('button');
+      for (const btn of buttons) {
+        if (btn.textContent.trim().toLowerCase().includes(category.toLowerCase())) {
+          btn.click();
+          break;
+        }
+      }
+    } else {
+      navigate('/#projects');
+    }
+  };
 
   return (
-    <section className="hero-wrapper" aria-labelledby="hero-title">
-      <div className="container-page">
-        {/* Pill Badge */}
-        <div className="hero-pill-badge">
-          <span
-            style={{
-              width: 8,
-              height: 8,
-              borderRadius: '50%',
-              backgroundColor: '#0284c7',
-              display: 'inline-block',
-            }}
-          />
-          <span>Multi-channel Academic Lab v2.0 is live</span>
-        </div>
-
-        {/* Main Title */}
-        <h1 id="hero-title" className="hero-main-title">
-          The smartest way to <br />
-          <span className="gradient-text">generate &amp; verify research at scale</span>
-        </h1>
-
-        {/* Lead Subtitle */}
-        <p className="hero-lead-text">
-          EC LAB finds, qualifies, and catalogs academic research and hardware prototypes 24/7
-          turning laboratory archives into verified public intelligence while your campus thrives.
-        </p>
-
-        {/* Action Buttons */}
-        <div className="hero-actions-row">
-          <a href="#projects" className="btn-hero-primary">
-            Start for free →
-          </a>
-          <a href="#workflow" className="btn-hero-secondary">
-            Watch Live Demo →
-          </a>
-        </div>
-
-        {/* Showcase Glassmorphic Dashboard Card */}
-        <div className="hero-dashboard-card" aria-label="EC LAB interactive dashboard showcase">
-          <div className="hero-dashboard-grid">
-            {/* Left Panel: Connected Hubs */}
-            <div className="dashboard-panel">
-              <div className="panel-header">
-                <div>
-                  <h3 className="panel-title">Connected hubs</h3>
-                  <p className="panel-sub">Active laboratory sensor &amp; archive sync</p>
-                </div>
-                <span className="hub-chip-status">Live Sync</span>
-              </div>
-
-              {/* AI Recommendation Banner */}
-              <div
-                style={{
-                  background: 'linear-gradient(135deg, rgba(2, 132, 199, 0.08) 0%, rgba(6, 182, 212, 0.06) 100%)',
-                  border: '1px solid rgba(2, 132, 199, 0.2)',
-                  borderRadius: 'var(--radius-md)',
-                  padding: '1rem',
-                  marginBottom: '1rem',
-                }}
-              >
-                <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', marginBottom: '0.35rem' }}>
-                  <span style={{ color: 'var(--accent-blue)', fontSize: '0.9rem' }}>✦</span>
-                  <strong style={{ fontSize: '0.85rem', color: 'var(--text-primary)' }}>AI Recommendation</strong>
-                </div>
-                <p style={{ fontSize: '0.78rem', color: 'var(--text-secondary)', margin: '0 0 0.65rem 0', lineHeight: 1.5 }}>
-                  Connect your campus telemetry to automatically suggest verification windows based on hardware availability.
-                </p>
-                <a
-                  href="#projects"
-                  style={{
-                    fontSize: '0.78rem',
-                    fontWeight: 600,
-                    color: 'var(--accent-blue)',
-                    textDecoration: 'none',
-                    display: 'inline-flex',
-                    alignItems: 'center',
-                    gap: '0.25rem',
-                  }}
-                >
-                  Link Lab Node →
-                </a>
-              </div>
-
-              {/* Hub Items */}
-              <div className="hub-card-item">
-                <div className="hub-card-left">
-                  <div className="hub-icon-box">
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <rect width="18" height="18" x="3" y="3" rx="2" />
-                      <path d="M7 7h.01M17 7h.01M7 17h.01M17 17h.01" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="hub-name">IoT Environmental Hub</div>
-                    <div className="hub-desc">LoRaWAN &amp; Telemetry Stream</div>
-                  </div>
-                </div>
-                <span className="hub-chip-status">Connected</span>
-              </div>
-
-              <div className="hub-card-item" style={{ marginBottom: 0 }}>
-                <div className="hub-card-left">
-                  <div className="hub-icon-box" style={{ background: 'rgba(37, 99, 235, 0.08)', color: '#2563eb' }}>
-                    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
-                      <path d="M4 19.5v-15A2.5 2.5 0 0 1 6.5 2H20v20H6.5a2.5 2.5 0 0 1-2.5-2.5Z" />
-                      <path d="M6 6h10M6 10h10" />
-                    </svg>
-                  </div>
-                  <div>
-                    <div className="hub-name">Institutional Git &amp; Schematics</div>
-                    <div className="hub-desc">Gerber &amp; Technical Docs Sync</div>
-                  </div>
-                </div>
-                <span className="hub-chip-status">Active</span>
-              </div>
-            </div>
-
-            {/* Right Panel: Growth Velocity & Sparkline */}
-            <div className="dashboard-panel">
-              <div className="panel-header">
-                <div>
-                  <h3 className="panel-title">Reply Rate Growth</h3>
-                  <p className="panel-sub">Last 6 Months Performance</p>
-                </div>
-                <div style={{ textAlign: 'right' }}>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-muted)', textTransform: 'uppercase' }}>Growth velocity</div>
-                  <div className="panel-stat-pill">+24%</div>
-                </div>
-              </div>
-
-              {/* Sparkline Graphic (Matching reference image curve & months) */}
-              <div style={{ marginTop: '2rem', position: 'relative' }}>
-                <svg
-                  viewBox="0 0 360 140"
-                  fill="none"
-                  xmlns="http://www.w3.org/2000/svg"
-                  style={{ width: '100%', height: 'auto', overflow: 'visible' }}
-                >
-                  <defs>
-                    <linearGradient id="curveGradient" x1="0" y1="0" x2="0" y2="1">
-                      <stop offset="0%" stopColor="#0284c7" stopOpacity="0.25" />
-                      <stop offset="100%" stopColor="#0284c7" stopOpacity="0.0" />
-                    </linearGradient>
-                  </defs>
-
-                  {/* Subtle Grid Lines */}
-                  <line x1="0" y1="20" x2="360" y2="20" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="3 3" />
-                  <line x1="0" y1="60" x2="360" y2="60" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="3 3" />
-                  <line x1="0" y1="100" x2="360" y2="100" stroke="#f1f5f9" strokeWidth="1" strokeDasharray="3 3" />
-
-                  {/* Gradient Area under curve */}
-                  <path
-                    d="M 10 110 C 60 112, 100 95, 150 85 C 200 75, 230 80, 270 45 C 310 15, 340 22, 350 20 L 350 130 L 10 130 Z"
-                    fill="url(#curveGradient)"
-                  />
-
-                  {/* Elegant Curve Line */}
-                  <path
-                    d="M 10 110 C 60 112, 100 95, 150 85 C 200 75, 230 80, 270 45 C 310 15, 340 22, 350 20"
-                    stroke="#0284c7"
-                    strokeWidth="3.5"
-                    strokeLinecap="round"
-                  />
-
-                  {/* Dot on current peak */}
-                  <circle cx="350" cy="20" r="5" fill="#0284c7" stroke="#ffffff" strokeWidth="2.5" />
-                </svg>
-
-                {/* Month Markers Row */}
-                <div
-                  style={{
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    marginTop: '0.75rem',
-                    fontSize: '0.72rem',
-                    color: 'var(--text-muted)',
-                    fontWeight: 600,
-                  }}
-                >
-                  <span>JAN</span>
-                  <span>FEB</span>
-                  <span>MAR</span>
-                  <span>APR</span>
-                  <span>MAY</span>
-                  <span>JUN</span>
-                </div>
-              </div>
-            </div>
+    <section className="pe-hero-section" aria-labelledby="pe-hero-heading">
+      {/* Sky Blue Ambient Gradient Area */}
+      <div className="pe-hero-sky-backdrop">
+        <div className="container-page pe-hero-container">
+          {/* Main Hero Heading (PharmEasy Diagnostics exact title style) */}
+          <div className="pe-hero-heading-block">
+            <h1 id="pe-hero-heading" className="pe-hero-main-title">
+              Earliest Slot: 1:00 PM, Today
+            </h1>
+            <p className="pe-hero-sub-title">
+              Academic Session 2025–2026 • Verified Departmental Hardware Projects &amp; Anti-Cloning Tags
+            </p>
           </div>
 
-          {/* Center Floating Search Capsule */}
-          <div className="hero-floating-capsule">
-            <div className="capsule-tabs">
-              {tabs.map((tab) => (
-                <button
-                  key={tab.id}
-                  type="button"
-                  className={`capsule-tab-pill ${activeTab === tab.id ? 'active' : ''}`}
-                  onClick={() => setActiveTab(tab.id)}
-                >
-                  <span>{tab.icon}</span>
-                  <span>{tab.label}</span>
-                </button>
-              ))}
-              <span
-                style={{
-                  marginLeft: 'auto',
-                  cursor: 'pointer',
-                  color: 'var(--text-muted)',
-                  fontSize: '0.85rem',
-                }}
-                onClick={() => setSearchQuery('')}
-                title="Clear"
-              >
-                ✕
-              </span>
-            </div>
-
-            <div style={{ position: 'relative' }}>
+          {/* Central Rounded Search Capsule (PharmEasy Signature Search) */}
+          <form className="pe-search-form" onSubmit={handleSearchSubmit}>
+            <div className="pe-search-capsule">
+              <svg className="pe-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <circle cx="11" cy="11" r="8" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
               <input
                 type="text"
-                className="capsule-input-box"
-                placeholder="Ask anything... (Search projects, hardware tags, or researchers)"
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') {
-                    const el = document.getElementById('projects');
-                    if (el) el.scrollIntoView({ behavior: 'smooth' });
-                  }
-                }}
+                className="pe-search-input"
+                placeholder="Search for Tests/Packages/Labs, Hardware Tags, Projects..."
+                value={searchKeyword}
+                onChange={(e) => setSearchKeyword(e.target.value)}
+                aria-label="Search institutional repository"
               />
+              <button type="submit" className="pe-btn-search">
+                Search
+              </button>
             </div>
+          </form>
+
+          {/* 4 Quick Action Cards Row (Exact PharmEasy 4-Card Navigation) */}
+          <div className="pe-quick-cards-grid" role="navigation" aria-label="Quick Category Access">
+            {/* Card 1: All Tests -> All Projects */}
+            <button
+              type="button"
+              className="pe-quick-card"
+              onClick={() => handleQuickFilter('All')}
+              title="Explore all department projects"
+            >
+              <div className="pe-card-icon-box pe-icon-teal">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M10 2v7.31L4.14 19.34A2 2 0 0 0 5.86 22h12.28a2 2 0 0 0 1.72-2.66L14 9.31V2" />
+                  <path d="M8.5 2h7" />
+                  <path d="M7 16h10" />
+                </svg>
+              </div>
+              <span className="pe-quick-card-text">All Projects</span>
+            </button>
+
+            {/* Card 2: Fever Package -> IoT & Embedded Package */}
+            <button
+              type="button"
+              className="pe-quick-card"
+              onClick={() => handleQuickFilter('Embedded')}
+              title="Filter by IoT and Embedded packages"
+            >
+              <div className="pe-card-icon-box pe-icon-purple">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <rect x="4" y="4" width="16" height="16" rx="2" />
+                  <rect x="9" y="9" width="6" height="6" />
+                  <line x1="9" y1="1" x2="9" y2="4" />
+                  <line x1="15" y1="1" x2="15" y2="4" />
+                  <line x1="9" y1="20" x2="9" y2="23" />
+                  <line x1="15" y1="20" x2="15" y2="23" />
+                  <line x1="20" y1="9" x2="23" y2="9" />
+                  <line x1="20" y1="14" x2="23" y2="14" />
+                  <line x1="1" y1="9" x2="4" y2="9" />
+                  <line x1="1" y1="14" x2="4" y2="14" />
+                </svg>
+              </div>
+              <span className="pe-quick-card-text">IoT &amp; Embedded</span>
+            </button>
+
+            {/* Card 3: Order on Call -> Verify Physical Tag */}
+            <Link
+              to="/verify/demo-tag"
+              className="pe-quick-card"
+              title="Verify physical workbench QR / NFC tag"
+            >
+              <div className="pe-card-icon-box pe-icon-blue">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <rect x="3" y="3" width="7" height="7" />
+                  <rect x="14" y="3" width="7" height="7" />
+                  <rect x="3" y="14" width="7" height="7" />
+                  <path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h3v1h-3z" />
+                </svg>
+              </div>
+              <span className="pe-quick-card-text">Verify Tag</span>
+            </Link>
+
+            {/* Card 4: Scan Prescription -> Submit Thesis Project */}
+            <Link
+              to="/submit-project"
+              className="pe-quick-card"
+              title="Submit thesis schematics and prototype"
+            >
+              <div className="pe-card-icon-box pe-icon-amber">
+                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+                  <polyline points="14 2 14 8 20 8" />
+                  <line x1="12" y1="18" x2="12" y2="12" />
+                  <line x1="9" y1="15" x2="15" y2="15" />
+                </svg>
+              </div>
+              <span className="pe-quick-card-text">Submit Project</span>
+            </Link>
           </div>
         </div>
+      </div>
 
-        {/* Institutional Trust Logo Cloud Bar */}
-        <div className="logo-cloud-section" style={{ marginTop: '5rem', border: 'none', background: 'transparent' }}>
-          <div className="logo-cloud-grid">
-            <div className="logo-cloud-item">
-              <span style={{ fontSize: '1.4rem' }}>⚡</span> blend
+      {/* =========================================================================
+          "Book Lab Test Online with PharmEasy" 3 Promotional Showcase Banners
+          ========================================================================= */}
+      <div className="pe-banners-wrapper">
+        <div className="container-page">
+          <h2 className="pe-section-title">
+            Book Lab Test Online with SMART LAB
+          </h2>
+
+          <div className="pe-banners-grid">
+            {/* Banner 1: Teal Photo Card (Lab Test Examination Style) */}
+            <div className="pe-banner-card pe-banner-teal">
+              <div className="pe-banner-content">
+                <span className="pe-banner-badge">LAB TEST</span>
+                <h3 className="pe-banner-heading">
+                  Student Thesis Prototypes &amp; BOMs
+                </h3>
+                <p className="pe-banner-desc">
+                  Explore verified undergraduate &amp; postgraduate engineering prototypes with KiCad/Altium fabrication archives.
+                </p>
+                <a href="#projects" className="pe-btn-banner pe-btn-teal-light">
+                  BOOK NOW
+                </a>
+              </div>
+              <div className="pe-banner-art pe-art-lab" aria-hidden="true">
+                <div className="pe-art-circle">
+                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#10847e" strokeWidth="1.8">
+                    <path d="M10 2v7.31L4.14 19.34A2 2 0 0 0 5.86 22h12.28a2 2 0 0 0 1.72-2.66L14 9.31V2" />
+                    <line x1="8" y1="2" x2="16" y2="2" />
+                  </svg>
+                </div>
+              </div>
             </div>
-            <div className="logo-cloud-item">
-              <span style={{ fontSize: '1.4rem' }}>✦</span> cameo
+
+            {/* Banner 2: Festive Golden-Maroon Card (Buy 1 Get 1 Free Style) */}
+            <div className="pe-banner-card pe-banner-maroon">
+              <div className="pe-banner-content">
+                <span className="pe-pocket-tag">POCKET EASY+ DAYS</span>
+                <div className="pe-maroon-offer-text">
+                  Get rewarded for prioritizing academic excellence
+                </div>
+                <h3 className="pe-maroon-big-title">
+                  AICTE &amp; IEEE RECOGNIZED
+                </h3>
+                <div className="pe-maroon-sub">
+                  Free student submission with instant laser-etched QR badge
+                </div>
+                <Link to="/submit-project" className="pe-btn-banner pe-btn-gold">
+                  BOOK NOW
+                </Link>
+              </div>
+              <div className="pe-banner-art pe-art-gold" aria-hidden="true">
+                <div className="pe-gold-coin">
+                  <svg width="44" height="44" viewBox="0 0 24 24" fill="#ffba00">
+                    <circle cx="12" cy="12" r="10" />
+                    <polygon points="12 6 15 11 20 11 16 15 18 20 12 17 6 20 8 15 4 11 9 11 12 6" fill="#7a1c28" />
+                  </svg>
+                </div>
+              </div>
             </div>
-            <div className="logo-cloud-item">
-              <span style={{ fontSize: '1.4rem' }}>🐼</span> bitpanda
-            </div>
-            <div className="logo-cloud-item">
-              <span style={{ fontSize: '1.4rem' }}>❄</span> bloomreach
-            </div>
-            <div className="logo-cloud-item">
-              <span style={{ fontSize: '1.4rem' }}>🦛</span> hippo
-            </div>
-            <div className="logo-cloud-item">
-              <span style={{ fontSize: '1.4rem' }}>▽</span> Cerebral
+
+            {/* Banner 3: Deep Blue Card (Fasting Tootegi On Time! Style) */}
+            <div className="pe-banner-card pe-banner-navy">
+              <div className="pe-banner-content">
+                <h3 className="pe-navy-title">
+                  Verification Tootegi On Time!
+                </h3>
+                <p className="pe-navy-sub">
+                  With <strong>&lt;15ms On-Time</strong> Cryptographic Physical Tag Resolution Or <strong>FREE</strong> Access Test
+                </p>
+                <Link to="/verify/demo-tag" className="pe-btn-banner pe-btn-blue">
+                  Book Now
+                </Link>
+              </div>
+              <div className="pe-banner-art pe-art-radar" aria-hidden="true">
+                <div className="pe-radar-circle">
+                  <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2">
+                    <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z" />
+                    <path d="M12 6a6 6 0 1 0 6 6 6 6 0 0 0-6-6z" />
+                    <circle cx="12" cy="12" r="2" />
+                  </svg>
+                </div>
+              </div>
             </div>
           </div>
         </div>

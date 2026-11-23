@@ -1,5 +1,5 @@
 /**
- * EC LAB - Demonstration Project Data
+ * SMART LAB - Demonstration Project Data
  * These entries are strictly illustrative demonstration data for UI visualization.
  * They do not represent real student credentials, verified records, or private files.
  */
@@ -9,8 +9,8 @@ export const DEMO_PROJECTS = [
     id: 'demo-1',
     slug: 'iot-environmental-node',
     title: 'IoT Smart Laboratory Environmental Node',
-    category: 'IoT',
-    secondaryCategory: 'Embedded Systems',
+    category: 'Embedded Systems',
+    secondaryCategory: 'IoT & Telemetry',
     description:
       'A low-power telemetry station leveraging ESP32 and LoRaWAN to monitor ambient temperature, humidity, and air quality metrics across academic electronics labs.',
     tags: ['ESP32', 'LoRaWAN', 'BME280', 'MQTT', 'Embedded C', 'FreeRTOS'],
@@ -18,7 +18,7 @@ export const DEMO_PROJECTS = [
     semester: 'Semester 7 (Final Year Capstone)',
     department: 'Electronics & Communication Engineering',
     laboratory: 'Advanced Embedded Systems & IoT Lab (Lab 402)',
-    institution: 'EC LAB Smart Repository Demonstration',
+    institution: 'SMART LAB Smart Repository Demonstration',
     status: 'Illustrative Prototype',
     summary:
       'The IoT Smart Laboratory Environmental Node is a low-power, distributed sensing platform engineered to maintain continuous environmental compliance in sensitive electronics and communication test environments. Built around an ESP32 micro-controller and long-range LoRaWAN telemetry, the hardware station tracks ambient temperature, relative humidity, atmospheric pressure, and volatile gas presence without burdening institutional Wi-Fi infrastructure.',
@@ -91,7 +91,7 @@ export const DEMO_PROJECTS = [
         'ESP32 firmware source code repositories and proprietary LoRaWAN network keys',
         'Confidential semester evaluation rubrics, defense committee notes, and full academic theses'
       ],
-      howToRequest: 'Authorized faculty members, project mentors, and institutional evaluators may submit an authenticated Access Request through the EC LAB governance portal.'
+      howToRequest: 'Authorized faculty members, project mentors, and institutional evaluators may submit an authenticated Access Request through the SMART LAB governance portal.'
     }
   },
   {

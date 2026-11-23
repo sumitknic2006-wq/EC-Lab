@@ -81,102 +81,122 @@ export default function SignupPage() {
   };
 
   return (
-    <div className="auth-page-wrapper">
-      <div className="auth-card" style={{ maxWidth: '540px' }}>
-        <div className="auth-header">
-          <div className="auth-badge">
-            <span className="badge-dot" />
-            Student Registration
-          </div>
-          <h1 className="auth-title">Create Account</h1>
-          <p className="auth-subtitle">
-            Register your student profile for the EC LAB academic project repository
-          </p>
+    <div className="ms-auth-wrapper">
+      <div className="ms-auth-card ms-signup-card">
+        {/* Centered Microsoft-style Logo */}
+        <div className="ms-brand-header">
+          <img
+            src="/images/smart-lab-icon.png"
+            alt="SMART LAB"
+            className="ms-brand-logo"
+            width="36"
+            height="36"
+          />
+          <span className="ms-brand-title">
+            SMART <span className="ms-brand-accent">LAB</span>
+          </span>
         </div>
 
+        {/* Headings */}
+        <h1 className="ms-card-title">Create your SMART LAB account</h1>
+        <p className="ms-card-subtitle">
+          Enter your student details to register.
+        </p>
+
         {errorMessage && (
-          <div className="auth-alert auth-alert-error" role="alert">
+          <div className="auth-alert auth-alert-error" role="alert" style={{ marginBottom: '1.25rem' }}>
             {errorMessage}
           </div>
         )}
 
-        <form className="auth-form" onSubmit={handleSubmit} noValidate>
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-name">
-              Full Name <span style={{ color: 'var(--accent-red)' }}>*</span>
-            </label>
-            <input
-              id="signup-name"
-              type="text"
-              className="form-input"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="Alex Rivera"
-              autoComplete="name"
-              required
-              disabled={loading}
-            />
+        <form className="ms-form" onSubmit={handleSubmit} noValidate>
+          {/* Full Name */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="signup-name">
+                Full Name *
+              </label>
+              <input
+                id="signup-name"
+                type="text"
+                className="ms-field-input"
+                value={name}
+                onChange={(e) => setName(e.target.value)}
+                placeholder="Alex Rivera"
+                autoComplete="name"
+                required
+                disabled={loading}
+              />
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-email">
-              Academic Email <span style={{ color: 'var(--accent-red)' }}>*</span>
-            </label>
-            <input
-              id="signup-email"
-              type="email"
-              className="form-input"
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              placeholder="alex.rivera@eclab.edu"
-              autoComplete="email"
-              required
-              disabled={loading}
-            />
+          {/* Academic Email */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="signup-email">
+                Academic Email *
+              </label>
+              <input
+                id="signup-email"
+                type="email"
+                className="ms-field-input"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="alex.rivera@eclab.edu"
+                autoComplete="email"
+                required
+                disabled={loading}
+              />
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-department">
-              Department
-            </label>
-            <input
-              id="signup-department"
-              type="text"
-              className="form-input"
-              value={department}
-              onChange={(e) => setDepartment(e.target.value)}
-              placeholder="Electronics & Communication Engineering"
-              disabled={loading}
-            />
+          {/* Department */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="signup-department">
+                Department
+              </label>
+              <input
+                id="signup-department"
+                type="text"
+                className="ms-field-input"
+                value={department}
+                onChange={(e) => setDepartment(e.target.value)}
+                placeholder="Electronics & Communication Engineering"
+                disabled={loading}
+              />
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-roll">
-              Student Roll / Enrollment Number{' '}
-              <span className="form-label-hint">(Optional)</span>
-            </label>
-            <input
-              id="signup-roll"
-              type="text"
-              className="form-input"
-              value={rollNumber}
-              onChange={(e) => setRollNumber(e.target.value)}
-              placeholder="ECE2026-042"
-              autoComplete="off"
-              disabled={loading}
-            />
+          {/* Student Roll Number */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="signup-roll">
+                Student Roll / Enrollment (Optional)
+              </label>
+              <input
+                id="signup-roll"
+                type="text"
+                className="ms-field-input"
+                value={rollNumber}
+                onChange={(e) => setRollNumber(e.target.value)}
+                placeholder="ECE2026-042"
+                autoComplete="off"
+                disabled={loading}
+              />
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-password">
-              Password <span style={{ color: 'var(--accent-red)' }}>*</span>
-              <span className="form-label-hint">8–128 chars, 1 uppercase, 1 lowercase, 1 digit</span>
-            </label>
-            <div className="form-input-wrapper">
+          {/* Password */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="signup-password">
+                Password *
+              </label>
               <input
                 id="signup-password"
                 type={showPassword ? 'text' : 'password'}
-                className="form-input has-toggle"
+                className="ms-field-input ms-has-toggle"
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="••••••••••••"
@@ -186,7 +206,7 @@ export default function SignupPage() {
               />
               <button
                 type="button"
-                className="btn-password-toggle"
+                className="ms-toggle-btn"
                 onClick={() => setShowPassword((prev) => !prev)}
                 aria-label={showPassword ? 'Hide password' : 'Show password'}
                 tabIndex={0}
@@ -204,49 +224,60 @@ export default function SignupPage() {
                 )}
               </button>
             </div>
+            <div className="ms-field-hint">
+              8–128 characters, at least 1 uppercase, 1 lowercase, and 1 digit
+            </div>
           </div>
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="signup-confirm-password">
-              Confirm Password <span style={{ color: 'var(--accent-red)' }}>*</span>
-            </label>
-            <input
-              id="signup-confirm-password"
-              type={showPassword ? 'text' : 'password'}
-              className="form-input"
-              value={confirmPassword}
-              onChange={(e) => setConfirmPassword(e.target.value)}
-              placeholder="••••••••••••"
-              autoComplete="new-password"
-              required
-              disabled={loading}
-            />
+          {/* Confirm Password */}
+          <div className="ms-field-group">
+            <div className="ms-field-wrap">
+              <label className="ms-field-label" htmlFor="signup-confirm-password">
+                Confirm Password *
+              </label>
+              <input
+                id="signup-confirm-password"
+                type={showPassword ? 'text' : 'password'}
+                className="ms-field-input"
+                value={confirmPassword}
+                onChange={(e) => setConfirmPassword(e.target.value)}
+                placeholder="••••••••••••"
+                autoComplete="new-password"
+                required
+                disabled={loading}
+              />
+            </div>
           </div>
 
           <button
             type="submit"
-            className="btn-primary auth-submit-btn"
+            className="ms-primary-btn"
             disabled={loading}
           >
-            {loading ? 'Registering Account...' : 'Register Student Account'}
+            {loading ? 'Registering Account...' : 'Create account'}
           </button>
         </form>
 
-        <div className="auth-notice-box">
-          <p style={{ margin: '0 0 0.5rem 0' }}>
-            <strong>Institutional Policy:</strong> Public registration is strictly reserved for students. Newly created accounts start with unverified email status (<code>isEmailVerified: false</code>) until institutional email verification is configured.
-          </p>
-          <p style={{ margin: 0 }}>
-            Faculty and administrative accounts are provisioned exclusively through laboratory administration.
-          </p>
-        </div>
-
-        <div className="auth-footer">
-          Already registered?{' '}
-          <Link to="/login" className="auth-link">
-            Sign In
+        <div className="ms-helper-row">
+          Already have an account?{' '}
+          <Link to="/login" className="ms-link">
+            Sign in
           </Link>
         </div>
+      </div>
+
+      {/* Microsoft-style Page Footer */}
+      <div className="ms-page-footer">
+        <div className="ms-footer-links">
+          <a href="#workflow" className="ms-footer-link">Institutional Access</a>
+          <span className="ms-footer-dot">•</span>
+          <a href="#capabilities" className="ms-footer-link">Terms of Use</a>
+          <span className="ms-footer-dot">•</span>
+          <a href="#projects" className="ms-footer-link">Privacy &amp; Security</a>
+        </div>
+        <p className="ms-footer-disclaimer">
+          Use private browsing if this is not your personal laboratory workstation.
+        </p>
       </div>
     </div>
   );

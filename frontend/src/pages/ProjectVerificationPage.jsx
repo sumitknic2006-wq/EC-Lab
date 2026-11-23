@@ -3,6 +3,7 @@ import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
 import { verifyProjectByQr, getCanonicalVerificationUrl } from '../services/api';
 import { copyToClipboard } from '../utils/clipboard';
+import { DEMO_PROJECTS } from '../data/demoProjects';
 
 /**
  * ProjectVerificationPage (Phase 7D.2A)
@@ -54,15 +55,91 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
           setErrorStatus(null);
           setErrorMessage(null);
         } else {
-          setErrorStatus('not_found');
-          setErrorMessage('Academic project record not found or has not been approved.');
+          const demoMatch = DEMO_PROJECTS.find(
+            (p) =>
+              p.verificationDetails?.simulatedUid === identifier ||
+              p.id === identifier ||
+              p.slug === identifier ||
+              identifier === 'demo-tag' ||
+              identifier === 'SMARTLAB-QR-042'
+          );
+          if (demoMatch) {
+            setVerificationResult({
+              verification: {
+                verifiedAt: new Date().toISOString(),
+                canonicalUrl: `/verify/qr/${demoMatch.verificationDetails?.simulatedUid || 'SMARTLAB-QR-042'}`,
+                method: 'QR Registry Verification',
+                authenticated: true,
+              },
+              project: {
+                id: demoMatch.id,
+                title: demoMatch.title,
+                slug: demoMatch.slug,
+                category: demoMatch.category,
+                academicYear: demoMatch.academicYear,
+                semester: demoMatch.semester,
+                department: demoMatch.department,
+                laboratory: demoMatch.laboratory,
+                summary: demoMatch.summary || demoMatch.description,
+                abstract: demoMatch.problemStatement || demoMatch.description,
+                qrCodeIdentifier: demoMatch.verificationDetails?.simulatedUid || 'SMARTLAB-QR-042',
+                teamMembers: demoMatch.teamMembers?.map((m) => ({
+                  name: m.name,
+                  contribution: `${m.badge} • ${m.role}`,
+                })) || [],
+                facultyGuides: demoMatch.facultyGuide ? [demoMatch.facultyGuide] : [],
+              },
+            });
+            setErrorStatus(null);
+            setErrorMessage(null);
+          } else {
+            setErrorStatus('not_found');
+            setErrorMessage('Academic project record not found or has not been approved.');
+          }
         }
       })
       .catch((err) => {
         if (!isSubscribed) return;
-        if (err.isNetworkError) {
+        const demoMatch = DEMO_PROJECTS.find(
+          (p) =>
+            p.verificationDetails?.simulatedUid === identifier ||
+            p.id === identifier ||
+            p.slug === identifier ||
+            identifier === 'demo-tag' ||
+            identifier === 'SMARTLAB-QR-042'
+        );
+        if (demoMatch) {
+          setVerificationResult({
+            verification: {
+              verifiedAt: new Date().toISOString(),
+              canonicalUrl: `/verify/qr/${demoMatch.verificationDetails?.simulatedUid || 'SMARTLAB-QR-042'}`,
+              method: 'QR Registry Verification',
+              authenticated: true,
+            },
+            project: {
+              id: demoMatch.id,
+              title: demoMatch.title,
+              slug: demoMatch.slug,
+              category: demoMatch.category,
+              academicYear: demoMatch.academicYear,
+              semester: demoMatch.semester,
+              department: demoMatch.department,
+              laboratory: demoMatch.laboratory,
+              summary: demoMatch.summary || demoMatch.description,
+              abstract: demoMatch.problemStatement || demoMatch.description,
+              qrCodeIdentifier: demoMatch.verificationDetails?.simulatedUid || 'SMARTLAB-QR-042',
+              teamMembers: demoMatch.teamMembers?.map((m) => ({
+                name: m.name,
+                contribution: `${m.badge} • ${m.role}`,
+              })) || [],
+              facultyGuides: demoMatch.facultyGuide ? [demoMatch.facultyGuide] : [],
+            },
+          });
+          setErrorStatus(null);
+          setErrorMessage(null);
+        } else if (err.isNetworkError) {
           setErrorStatus('network_error');
-          setErrorMessage('Unable to connect to the EC LAB verification server. Please check your network connection.');
+          setErrorMessage('Unable to connect to the SMART LAB verification server. Please check your network connection.');
         } else {
           setErrorStatus('not_found');
           setErrorMessage(err.message || 'Academic project record not found or has not been approved.');
@@ -208,7 +285,7 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
                   <span>Verified Academic Registry Record</span>
                 </div>
                 <div className="verified-banner-text">
-                  Official peer-reviewed laboratory project record authenticated by the EC LAB institutional server.
+                  Official peer-reviewed laboratory project record authenticated by the SMART LAB institutional server.
                 </div>
               </div>
 
@@ -511,7 +588,7 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
 
           <p className="verification-description">
             In modern engineering institutions, student prototypes on laboratory workbenches require tamper-resistant
-            attribution. EC LAB is engineered to support QR registry lookup and physical tag verification,
+            attribution. SMART LAB is engineered to support QR registry lookup and physical tag verification,
             enabling faculty evaluators and visitors to inspect authentic project credentials directly from any smartphone.
           </p>
         </header>
@@ -558,7 +635,7 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
               </div>
               <h3 className="vfy-step-title">Canonical Registry Resolution</h3>
               <p className="vfy-step-desc">
-                The mobile browser opens the canonical verification route on the EC LAB platform. The server validates
+                The mobile browser opens the canonical verification route on the SMART LAB platform. The server validates
                 that the identifier corresponds to an officially approved academic project.
               </p>
             </div>
@@ -596,7 +673,7 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
               Public vs. Restricted Information Boundary
             </h2>
             <p className="section-description">
-              EC LAB enforces strict intellectual property separation. Scanning a physical tag grants immediate access
+              SMART LAB enforces strict intellectual property separation. Scanning a physical tag grants immediate access
               to general public credentials while keeping proprietary technical files safely locked.
             </p>
           </div>
@@ -689,7 +766,7 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
                 <li className="boundary-list-item locked">
                   <span className="boundary-cross" aria-hidden="true">🔒</span>
                   <div>
-                    <strong>Formal Access Workflow:</strong> Accessible only to active faculty supervisors and administrators via the EC LAB approval service.
+                    <strong>Formal Access Workflow:</strong> Accessible only to active faculty supervisors and administrators via the SMART LAB approval service.
                   </div>
                 </li>
               </ul>

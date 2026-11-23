@@ -34,7 +34,7 @@ export default function TestimonialsSection() {
           {/* Testimonial 1 */}
           <div className="testimonial-card">
             <p className="testimonial-quote">
-              &ldquo;EC LAB transformed our department research evaluations. We indexed over 120 hardware prototypes in one semester, and physical QR verification made faculty auditing seamless.&rdquo;
+              &ldquo;SMART LAB transformed our department research evaluations. We indexed over 120 hardware prototypes in one semester, and physical QR verification made faculty auditing seamless.&rdquo;
             </p>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>

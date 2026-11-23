@@ -97,7 +97,7 @@ export default function PrintableLaboratoryBadgeModal({ project, isOpen, onClose
             {/* Badge Top Header */}
             <div className="badge-header">
               <div className="badge-brand">
-                <span className="badge-brand-title">EC LAB</span>
+                <span className="badge-brand-title">SMART LAB</span>
                 <span className="badge-brand-sub">Electronics &amp; Communication Engineering</span>
               </div>
               <div className="badge-header-tag">
@@ -188,7 +188,7 @@ export default function PrintableLaboratoryBadgeModal({ project, isOpen, onClose
                 <span><strong>Verified Academic Registry Record:</strong> Authenticated by the institutional repository.</span>
               </div>
               <p className="badge-disclaimer">
-                Registry Scope Notice: Scanning this code authenticates the peer-reviewed digital record in the EC LAB registry. It does not provide cryptographic hardware anti-cloning proof.
+                Registry Scope Notice: Scanning this code authenticates the peer-reviewed digital record in the SMART LAB registry. It does not provide cryptographic hardware anti-cloning proof.
               </p>
             </div>
           </div>

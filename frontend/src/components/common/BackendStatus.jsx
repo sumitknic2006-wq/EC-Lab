@@ -46,7 +46,7 @@ export default function BackendStatus() {
       <div style={styles.header}>
         <div style={styles.titleArea}>
           <span style={styles.indicator(status)} />
-          <h3 style={styles.title}>EC LAB API Connection</h3>
+          <h3 style={styles.title}>SMART LAB API Connection</h3>
         </div>
         <button
           type="button"

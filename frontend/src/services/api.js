@@ -83,7 +83,7 @@ export async function apiRequest(endpoint, options = {}) {
       },
     });
   } catch (fetchErr) {
-    const networkError = new Error('Unable to connect to EC LAB server. Please check your network connection.');
+    const networkError = new Error('Unable to connect to SMART LAB server. Please check your network connection.');
     networkError.isNetworkError = true;
     networkError.originalError = fetchErr;
     throw networkError;
