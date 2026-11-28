@@ -3,6 +3,7 @@ import express from 'express';
 import cors from 'cors';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
+import mongoose from 'mongoose';
 import projectRoutes from './routes/projectRoutes.js';
 import authRoutes from './routes/authRoutes.js';
 import accessRequestRoutes from './routes/accessRequestRoutes.js';
@@ -10,8 +11,19 @@ import verificationRoutes from './routes/verificationRoutes.js';
 
 import { generalLimiter } from './middlewares/rateLimiter.js';
 import { clientPromise } from './config/db.js';
+import { BootstrapController } from './utils/phase7b2a/index.js';
 
 const app = express();
+
+// Phase 7B.2A Bootstrap Controller instance for isolated test server
+export const serverBootstrapController = new BootstrapController({ port: 5098 });
+if (process.env.NODE_ENV === 'test' && process.env.PHASE7B2A_REAL_S3_TEST === 'true') {
+  try {
+    serverBootstrapController.startBootstrap();
+  } catch (bErr) {
+    console.warn('[BOOTSTRAP NOTICE]', bErr.message);
+  }
+}
 
 // Disable X-Powered-By header to prevent server technology fingerprinting
 app.disable('x-powered-by');
@@ -114,6 +126,111 @@ app.get('/api/v1/health', (req, res) => {
     timestamp: new Date().toISOString(),
   });
 });
+
+// Test-server identity handshake endpoint (strictly loopback and test environment only)
+app.get('/api/v1/test-server/handshake', (req, res) => {
+  if (process.env.NODE_ENV !== 'test') {
+    return res.status(404).json({ status: 'fail', message: 'Not found' });
+  }
+
+  const clientIp = req.ip || req.socket?.remoteAddress || '';
+  const isLoopback =
+    clientIp === '127.0.0.1' ||
+    clientIp === '::1' ||
+    clientIp === '::ffff:127.0.0.1';
+
+  if (!isLoopback) {
+    return res.status(403).json({ status: 'fail', message: 'Access denied: Loopback only' });
+  }
+
+  const dbHost = mongoose.connection.host || '';
+  const isLocalDb = dbHost === 'localhost' || dbHost === '127.0.0.1';
+  const isRealS3 = process.env.PHASE7B2A_REAL_S3_TEST === 'true';
+
+  return res.status(200).json({
+    status: 'success',
+    data: {
+      serverRole: isRealS3 ? 'isolated_real_s3_test_server' : 'isolated_test_server',
+      environment: 'test',
+      databaseMode: isLocalDb ? 'local_isolated' : 'unknown',
+      s3Mode: isRealS3 ? 'real' : (process.env.AWS_S3_MOCK === 'true' ? 'mock' : 'real'),
+      bootstrapStatus: isRealS3 ? serverBootstrapController.serverState : 'exempt',
+      activeTestRunId: isRealS3 ? serverBootstrapController.activeTestRunId : null,
+    },
+  });
+});
+
+// Phase 7B.2A Loopback Bootstrap Handshake Routes
+app.post('/api/v1/test-server/bootstrap-init', (req, res) => {
+  if (process.env.NODE_ENV !== 'test' || process.env.PHASE7B2A_REAL_S3_TEST !== 'true') {
+    return res.status(404).json({ status: 'fail', message: 'Not found' });
+  }
+
+  const clientIp = req.ip || req.socket?.remoteAddress || '';
+  const isLoopback = clientIp === '127.0.0.1' || clientIp === '::1' || clientIp === '::ffff:127.0.0.1';
+  if (!isLoopback) {
+    return res.status(403).json({ status: 'fail', message: 'Access denied: Loopback only' });
+  }
+
+  try {
+    const initRes = serverBootstrapController.handleInit();
+    return res.status(200).json({ status: 'success', data: initRes });
+  } catch (err) {
+    return res.status(400).json({ status: 'fail', message: err.message });
+  }
+});
+
+app.post('/api/v1/test-server/bootstrap-verify', (req, res) => {
+  if (process.env.NODE_ENV !== 'test' || process.env.PHASE7B2A_REAL_S3_TEST !== 'true') {
+    return res.status(404).json({ status: 'fail', message: 'Not found' });
+  }
+
+  const clientIp = req.ip || req.socket?.remoteAddress || '';
+  const isLoopback = clientIp === '127.0.0.1' || clientIp === '::1' || clientIp === '::ffff:127.0.0.1';
+  if (!isLoopback) {
+    return res.status(403).json({ status: 'fail', message: 'Access denied: Loopback only' });
+  }
+
+  // Reject any attempt by client to supply an attestation secret over HTTP
+  if (req.body && (req.body.secretHex !== undefined || req.body.secret !== undefined)) {
+    return res.status(400).json({
+      status: 'fail',
+      message: 'Client-supplied attestation secrets are strictly prohibited.',
+    });
+  }
+
+  // Verification secret is obtained exclusively from trusted server environment
+  const serverSecret = process.env.PHASE7B_ATTESTATION_SECRET;
+  if (!serverSecret || typeof serverSecret !== 'string' || serverSecret.length < 32 || !/^[0-9a-fA-F]+$/.test(serverSecret)) {
+    return res.status(500).json({
+      status: 'error',
+      message: 'Server attestation secret is unconfigured, malformed, or has insufficient entropy.',
+    });
+  }
+
+  const { expectedBucket } = req.body || {};
+  try {
+    const verifyRes = serverBootstrapController.handleVerify({
+      expectedBucket,
+      secretHex: serverSecret,
+    });
+    // Never echo secrets or HMAC signatures back to the HTTP client
+    return res.status(200).json({
+      status: 'success',
+      data: {
+        status: verifyRes.status,
+        activeTestRunId: verifyRes.activeTestRunId,
+      },
+    });
+  } catch (err) {
+    return res.status(403).json({ status: 'fail', message: err.message });
+  }
+});
+
+// Phase 7B.2A Gating Middleware: Blocks all standard application routes until server is ACTIVE
+if (process.env.NODE_ENV === 'test' && process.env.PHASE7B2A_REAL_S3_TEST === 'true') {
+  app.use(serverBootstrapController.middleware());
+}
 
 // Authentication Routes
 app.use('/api/v1/auth', authRoutes);

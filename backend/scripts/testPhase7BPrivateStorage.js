@@ -42,7 +42,7 @@ import { getActiveUploadsCount, resetActiveUploadsCount } from '../src/middlewar
 
 dotenv.config();
 
-const BASE_URL = 'http://localhost:5001';
+const BASE_URL = 'http://127.0.0.1:5099';
 
 class TestClient {
   constructor(name) {
@@ -197,8 +197,122 @@ const SAMPLE_MALICIOUS_SCRIPT_TXT = Buffer.from('console.log("normal looking hea
 // Sample text with null bytes
 const SAMPLE_NULL_BYTE_TEXT = Buffer.from('Normal prefix\x00embedded binary hidden payload\x00footer');
 
+/**
+ * Fail-closed safety guard for isolated test execution.
+ * Enforces strict environment invariants before connecting to MongoDB or executing destructive queries:
+ * 1. NODE_ENV must be explicitly set to 'test'.
+ * 2. AWS_S3_MOCK must be explicitly set to 'true'.
+ * 3. MONGODB_URI must be explicitly supplied and target only localhost or 127.0.0.1.
+ * 4. Rejects MongoDB Atlas SRV records, remote hosts, malformed URIs, and missing variables.
+ */
+function assertSafeTestEnvironment() {
+  // 1. Require NODE_ENV=test
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error(
+      `[SAFETY ABORT] testPhase7BPrivateStorage must be run with NODE_ENV="test". Current: "${process.env.NODE_ENV}"`
+    );
+  }
+
+  // 2. Require AWS_S3_MOCK=true
+  if (process.env.AWS_S3_MOCK !== 'true') {
+    throw new Error(
+      `[SAFETY ABORT] testPhase7BPrivateStorage must be run with AWS_S3_MOCK="true". Current: "${process.env.AWS_S3_MOCK}"`
+    );
+  }
+
+  // 3. Require explicitly supplied MONGODB_URI
+  const uri = process.env.MONGODB_URI;
+  if (!uri || typeof uri !== 'string' || uri.trim() === '') {
+    throw new Error(
+      '[SAFETY ABORT] MONGODB_URI is required and must be explicitly specified.'
+    );
+  }
+
+  // 4. Reject SRV records (Atlas / Cloud MongoDB standard)
+  if (uri.startsWith('mongodb+srv://')) {
+    throw new Error(
+      '[SAFETY ABORT] Remote MongoDB Atlas SRV URI detected. Only standalone local MongoDB instances are permitted.'
+    );
+  }
+
+  if (!uri.startsWith('mongodb://')) {
+    throw new Error(
+      '[SAFETY ABORT] Invalid MongoDB URI protocol. URI must start with "mongodb://".'
+    );
+  }
+
+  // 5. Parse URI safely and ensure all hosts are localhost or 127.0.0.1
+  let parsedUrl;
+  try {
+    const httpEquivalent = uri.replace(/^mongodb:\/\//, 'http://');
+    parsedUrl = new URL(httpEquivalent);
+  } catch (err) {
+    throw new Error(`[SAFETY ABORT] Malformed MONGODB_URI: ${err.message}`);
+  }
+
+  const allowedHosts = new Set(['localhost', '127.0.0.1']);
+  const hostnames = parsedUrl.host.split(',').map((h) => h.split(':')[0].toLowerCase());
+
+  for (const host of hostnames) {
+    if (!allowedHosts.has(host)) {
+      throw new Error(
+        `[SAFETY ABORT] Non-local MongoDB host detected: "${host}". Only localhost or 127.0.0.1 is permitted for isolated testing.`
+      );
+    }
+  }
+
+  console.log('✓ Safety Guard Verified: Isolated test environment confirmed (Localhost MongoDB + Mock S3 Store).');
+}
+
+/**
+ * Verifies that the server listening at BASE_URL is genuinely the isolated test server.
+ * Aborts before any MongoDB connection or mutating request if:
+ * - Server is not reachable
+ * - Server is not running in test mode
+ * - Server is not connected to a local isolated database
+ * - Server is not operating in S3 mock mode
+ */
+async function verifyTestServerHandshake() {
+  console.log('--- Verifying Target Server Identity Handshake ---');
+  const handshakeClient = new TestClient('Handshake');
+  let res;
+  try {
+    res = await handshakeClient.request('/api/v1/test-server/handshake');
+  } catch (err) {
+    throw new Error(
+      `[HANDSHAKE ABORT] Failed to connect to test server at ${BASE_URL}: ${err.message}. Ensure the isolated test server is started on port 5099.`
+    );
+  }
+
+  if (res.status !== 200 || res.data?.status !== 'success') {
+    throw new Error(
+      `[HANDSHAKE ABORT] Server rejected identity handshake (HTTP ${res.status}). Target at ${BASE_URL} is NOT a verified test server.`
+    );
+  }
+
+  const serverInfo = res.data?.data;
+  if (
+    serverInfo?.serverRole !== 'isolated_test_server' ||
+    serverInfo?.environment !== 'test' ||
+    serverInfo?.databaseMode !== 'local_isolated' ||
+    serverInfo?.s3Mode !== 'mock'
+  ) {
+    throw new Error(
+      `[HANDSHAKE ABORT] Server identity mismatch: role=${serverInfo?.serverRole}, env=${serverInfo?.environment}, db=${serverInfo?.databaseMode}, s3=${serverInfo?.s3Mode}. Target must be an isolated test server in mock mode.`
+    );
+  }
+
+  console.log('✓ Target Server Handshake Verified: Verified isolated test server on loopback with local DB and mock S3.\n');
+}
+
 async function runTests() {
   console.log('=== EC LAB Phase 7B.1: Upload Security Hardening & Concurrency Test Suite ===\n');
+
+  // 1. Fail-closed safety guard: Must run before any database connection or destructive operation
+  assertSafeTestEnvironment();
+
+  // 2. Test-server identity handshake: Must verify server identity before any DB connection or mutating request
+  await verifyTestServerHandshake();
 
   await mongoose.connect(process.env.MONGODB_URI);
   console.log('✓ Connected to MongoDB');

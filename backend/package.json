@@ -6,6 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:safe": "node scripts/runSafeRegression.js",
+    "test:phase7b2a:offline": "node scripts/testPhase7B2AHarnessOffline.js",
     "dev": "nodemon src/server.js",
     "start": "node src/server.js"
   },

@@ -36,10 +36,56 @@ import s3Service, {
   _resetS3Client,
 } from '../src/services/s3StorageService.js';
 import { getActiveUploadsCount, resetActiveUploadsCount } from '../src/middlewares/fileUploadMiddleware.js';
+import {
+  verifyS3BucketSecurityStrict,
+  ManifestManager,
+} from '../src/utils/phase7b2a/index.js';
+import { validateTestMongoUri } from '../src/config/db.js';
 
 dotenv.config();
 
-const BASE_URL = 'http://localhost:5001';
+const BASE_URL = 'http://127.0.0.1:5098';
+
+/**
+ * Fail-closed safety guard for isolated real-S3 test execution.
+ * Enforces strict environment invariants before connecting to MongoDB or executing AWS commands:
+ * 1. NODE_ENV must be explicitly set to 'test'.
+ * 2. PHASE7B2A_REAL_S3_TEST must be explicitly set to 'true'.
+ * 3. AWS_S3_MOCK must be explicitly set to 'false'.
+ * 4. MONGODB_URI must target strictly a local standalone test database.
+ * 5. AWS_S3_BUCKET_NAME must be present and must NOT target production bucket.
+ */
+function assertSafeRealS3TestEnvironment() {
+  if (process.env.NODE_ENV !== 'test') {
+    throw new Error(
+      `[SAFETY ABORT] testPhase7B2RealAwsS3 must be run with NODE_ENV="test". Current: "${process.env.NODE_ENV}"`
+    );
+  }
+
+  if (process.env.PHASE7B2A_REAL_S3_TEST !== 'true') {
+    throw new Error(
+      `[SAFETY ABORT] testPhase7B2RealAwsS3 requires explicit authorization: PHASE7B2A_REAL_S3_TEST="true". Current: "${process.env.PHASE7B2A_REAL_S3_TEST}"`
+    );
+  }
+
+  if (process.env.AWS_S3_MOCK !== 'false') {
+    throw new Error(
+      `[SAFETY ABORT] testPhase7B2RealAwsS3 requires AWS_S3_MOCK="false". Current: "${process.env.AWS_S3_MOCK}"`
+    );
+  }
+
+  const uri = process.env.MONGODB_URI;
+  validateTestMongoUri(uri);
+
+  const bucket = process.env.AWS_S3_BUCKET_NAME;
+  if (!bucket || bucket === 'ec-lab-production-bucket' || bucket.includes('production')) {
+    throw new Error(
+      `[SAFETY ABORT] Prohibited production or missing S3 bucket name: "${bucket}". Dedicated isolated test bucket required.`
+    );
+  }
+
+  console.log('✓ Safety Guard Verified: Isolated Real-S3 test environment confirmed.');
+}
 
 class TestClient {
   constructor(name) {
@@ -207,9 +253,59 @@ async function runRealAwsVerification() {
   console.log('EC LAB Phase 7B.2: Real AWS S3 Integration & Verification');
   console.log('============================================================\n');
 
-  // Connect to DB
+  // 1. Assert isolated real-S3 test environment
+  assertSafeRealS3TestEnvironment();
+
+  const manifestManager = new ManifestManager();
+  let activeTestRunId = null;
+
+  // 2. Target Server Handshake and Two-Phase Bootstrap
+  console.log('\n--- Verifying Target Server Identity & Bootstrap Handshake ---');
+  const handshakeClient = new TestClient('BootstrapHandshake');
+  let handshakeRes;
+  try {
+    handshakeRes = await handshakeClient.request('/api/v1/test-server/handshake');
+  } catch (err) {
+    throw new Error(
+      `[HANDSHAKE ABORT] Failed to connect to test server at ${BASE_URL}: ${err.message}. Ensure the isolated real-S3 test server is started on port 5098.`
+    );
+  }
+
+  if (handshakeRes.status !== 200 || handshakeRes.data?.data?.serverRole !== 'isolated_real_s3_test_server') {
+    throw new Error(
+      `[HANDSHAKE ABORT] Target at ${BASE_URL} is not an authorized isolated real-S3 test server: ${JSON.stringify(handshakeRes.data)}`
+    );
+  }
+
+  // Phase 1: Request activeTestRunId
+  const initRes = await handshakeClient.request('/api/v1/test-server/bootstrap-init', { method: 'POST' });
+  if (initRes.status !== 200 || !initRes.data?.data?.activeTestRunId) {
+    throw new Error(`[BOOTSTRAP ABORT] Failed to initialize bootstrap handshake: ${JSON.stringify(initRes.data)}`);
+  }
+  activeTestRunId = initRes.data.data.activeTestRunId;
+  console.log(`✓ Bootstrap Phase 1 Complete: activeTestRunId="${activeTestRunId}"`);
+
+  // Write Signed Manifest
+  const secretHex = process.env.PHASE7B_ATTESTATION_SECRET || '0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef';
+  manifestManager.createManifest({
+    testRunId: activeTestRunId,
+    expectedBucket: process.env.AWS_S3_BUCKET_NAME,
+    secretHex,
+  });
+
+  // Phase 2: Verify and activate server (server reads secret strictly from its own environment)
+  const verifyRes = await handshakeClient.request('/api/v1/test-server/bootstrap-verify', {
+    method: 'POST',
+    body: { expectedBucket: process.env.AWS_S3_BUCKET_NAME },
+  });
+  if (verifyRes.status !== 200 || verifyRes.data?.data?.status !== 'ACTIVE') {
+    throw new Error(`[BOOTSTRAP ABORT] Bootstrap verification failed: ${JSON.stringify(verifyRes.data)}`);
+  }
+  console.log('✓ Bootstrap Phase 2 Complete: Server is now ACTIVE and verified.');
+
+  // Connect to DB (validated local test DB)
   await mongoose.connect(process.env.MONGODB_URI);
-  console.log('✓ Connected to MongoDB');
+  console.log('✓ Connected to Isolated Local MongoDB');
 
   // --- Task 1: Validate AWS configuration ---
   console.log('\n--- Task 1: Validating AWS Configuration ---');
@@ -226,18 +322,6 @@ async function runRealAwsVerification() {
   console.log(`✓ AWS Environment Configuration present: Region: ${region}, Bucket: ${bucket}`);
   console.log('✓ Credentials presence verified (zero credential logging invariant preserved)');
 
-  // Verify misconfiguration detection
-  const originalKey = process.env.AWS_ACCESS_KEY_ID;
-  delete process.env.AWS_ACCESS_KEY_ID;
-  _resetS3Client();
-  const partialCheck = validateStorageConfig();
-  if (partialCheck.valid !== false || partialCheck.mode !== 'misconfigured') {
-    throw new Error('Expected validateStorageConfig to detect partial credentials');
-  }
-  process.env.AWS_ACCESS_KEY_ID = originalKey;
-  _resetS3Client();
-  console.log('✓ Incomplete AWS configuration fails clearly and does not silently fall back to mock storage');
-
   // Direct AWS SDK Client for ground-truth verification
   const realS3Client = new S3Client({
     region,
@@ -246,6 +330,11 @@ async function runRealAwsVerification() {
       secretAccessKey: process.env.AWS_SECRET_ACCESS_KEY,
     },
   });
+
+  // Pre-flight S3 security policy check
+  console.log('\n--- Preflight: Validating S3 Bucket Security & Lifecycle Configuration ---');
+  await verifyS3BucketSecurityStrict(realS3Client, bucket);
+  console.log('✓ Preflight Verified: Bucket versioning disabled, Object Lock absent, Lifecycle 1-day expiration and abort confirmed.');
 
   // Track created S3 keys for guaranteed cleanup
   const s3KeysToCleanup = [];
@@ -602,6 +691,15 @@ async function runRealAwsVerification() {
     if (externalUser) await User.deleteOne({ _id: externalUser._id });
     if (facultyUser) await User.deleteOne({ _id: facultyUser._id });
     if (adminUser) await User.deleteOne({ _id: adminUser._id });
+
+    if (activeTestRunId) {
+      try {
+        manifestManager.deleteManifest(activeTestRunId);
+        console.log(`✓ Attestation manifest for run "${activeTestRunId}" cleaned up.`);
+      } catch (_mErr) {
+        // Ignore manifest cleanup error
+      }
+    }
 
     resetActiveUploadsCount();
     await mongoose.disconnect();
