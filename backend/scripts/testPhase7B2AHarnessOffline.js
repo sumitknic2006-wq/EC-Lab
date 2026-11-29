@@ -18,6 +18,11 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import http from 'http';
+import {
+  GetObjectLockConfigurationCommand,
+  GetBucketVersioningCommand,
+  GetBucketLifecycleConfigurationCommand,
+} from '@aws-sdk/client-s3';
 
 // Enforce test environment
 process.env.NODE_ENV = 'test';
@@ -748,7 +753,53 @@ async function runAllTests() {
   standardExpectedLockNotFoundErr.name = 'ObjectLockConfigurationNotFoundError';
   standardExpectedLockNotFoundErr.$metadata = { httpStatusCode: 404 };
 
-  // G.1: Clean valid bucket passes
+  // G.0a: Reject null or non-object client
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(null, 'test-bucket'),
+    'E_UNSUPPORTED_CLIENT',
+    'G.0a: Null S3 client rejected'
+  );
+
+  // G.0b: Reject empty object client lacking .send and aggregated methods
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict({}, 'test-bucket'),
+    'E_UNSUPPORTED_CLIENT',
+    'G.0b: Unsupported empty S3 client rejected with E_UNSUPPORTED_CLIENT'
+  );
+
+  // G.0c: Reject partial aggregated client (only getObjectLockConfiguration)
+  const partialClientOnlyLock = {
+    getObjectLockConfiguration: async () => {},
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(partialClientOnlyLock, 'test-bucket'),
+    'E_UNSUPPORTED_CLIENT',
+    'G.0c: Partial aggregated client (missing versioning and lifecycle) rejected'
+  );
+
+  // G.0d: Reject partial aggregated client (missing lifecycle)
+  const partialClientMissingLifecycle = {
+    getObjectLockConfiguration: async () => {},
+    getBucketVersioning: async () => {},
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(partialClientMissingLifecycle, 'test-bucket'),
+    'E_UNSUPPORTED_CLIENT',
+    'G.0d: Partial aggregated client (missing lifecycle) rejected'
+  );
+
+  // G.0e: Reject partial aggregated client (missing getObjectLockConfiguration)
+  const partialClientMissingLock = {
+    getBucketVersioning: async () => {},
+    getBucketLifecycleConfiguration: async () => {},
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(partialClientMissingLock, 'test-bucket'),
+    'E_UNSUPPORTED_CLIENT',
+    'G.0e: Partial aggregated client (missing lock) rejected'
+  );
+
+  // G.1: Clean valid bucket passes with aggregated mock client
   const validClient = createMockS3ValidatorClient({
     lockError: standardExpectedLockNotFoundErr,
     versioningStatus: undefined, // unversioned
@@ -757,6 +808,156 @@ async function runAllTests() {
 
   const validRes = await verifyS3BucketSecurityStrict(validClient, 'ec-lab-isolated-test-bucket');
   assert(validRes.verified === true, 'G.1: Clean bucket configuration verified successfully');
+
+  // G.cmd.1: Command-based client .send() returning undefined is rejected
+  const commandClientUndefined = {
+    send: async (cmd) => {
+      if (cmd instanceof GetObjectLockConfigurationCommand) return undefined;
+      return {};
+    },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandClientUndefined, 'test-bucket'),
+    'E_OBJECT_LOCK_ENABLED',
+    'G.cmd.1: Command-based client rejecting undefined Object Lock response'
+  );
+
+  // G.cmd.2: Command-based client .send() returning null is rejected
+  const commandClientNull = {
+    send: async (cmd) => {
+      if (cmd instanceof GetObjectLockConfigurationCommand) return null;
+      return {};
+    },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandClientNull, 'test-bucket'),
+    'E_OBJECT_LOCK_ENABLED',
+    'G.cmd.2: Command-based client rejecting null Object Lock response'
+  );
+
+  // G.cmd.3: Command-based client .send() returning empty object {} is rejected
+  const commandClientEmpty = {
+    send: async (cmd) => {
+      if (cmd instanceof GetObjectLockConfigurationCommand) return {};
+      return {};
+    },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandClientEmpty, 'test-bucket'),
+    'E_OBJECT_LOCK_ENABLED',
+    'G.cmd.3: Command-based client rejecting empty object {} Object Lock response'
+  );
+
+  // G.cmd.4: Generic TypeError from .send() is rejected fail-closed
+  const commandClientTypeError = {
+    send: async () => {
+      throw new TypeError('Simulated client connection failure');
+    },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandClientTypeError, 'test-bucket'),
+    'E_UNEXPECTED_OBJECT_LOCK_RESPONSE',
+    'G.cmd.4: Generic TypeError from .send() rejected with E_UNEXPECTED_OBJECT_LOCK_RESPONSE'
+  );
+
+  // G.cmd.5a: ObjectLockConfigurationNotFoundError with wrong HTTP status (500) rejected
+  const wrongStatus500Err = new Error('Object Lock configuration does not exist');
+  wrongStatus500Err.name = 'ObjectLockConfigurationNotFoundError';
+  wrongStatus500Err.$metadata = { httpStatusCode: 500 };
+  const commandClientWrongStatus500 = {
+    send: async () => { throw wrongStatus500Err; },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandClientWrongStatus500, 'test-bucket'),
+    'E_UNEXPECTED_OBJECT_LOCK_RESPONSE',
+    'G.cmd.5a: ObjectLockConfigurationNotFoundError with HTTP 500 rejected'
+  );
+
+  // G.cmd.5b: ObjectLockConfigurationNotFoundError with wrong HTTP status (400) rejected
+  const wrongStatus400Err = new Error('Object Lock configuration does not exist');
+  wrongStatus400Err.name = 'ObjectLockConfigurationNotFoundError';
+  wrongStatus400Err.$metadata = { httpStatusCode: 400 };
+  const commandClientWrongStatus400 = {
+    send: async () => { throw wrongStatus400Err; },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandClientWrongStatus400, 'test-bucket'),
+    'E_UNEXPECTED_OBJECT_LOCK_RESPONSE',
+    'G.cmd.5b: ObjectLockConfigurationNotFoundError with HTTP 400 rejected'
+  );
+
+  // G.cmd.6: Command-based client with exact absence accepted and passes
+  const commandClientExactAbsence = {
+    send: async (cmd) => {
+      if (cmd instanceof GetObjectLockConfigurationCommand) throw standardExpectedLockNotFoundErr;
+      if (cmd instanceof GetBucketVersioningCommand) return { Status: undefined };
+      if (cmd instanceof GetBucketLifecycleConfigurationCommand) return validLifecycleConfig;
+      throw new Error(`Unexpected command: ${cmd.constructor.name}`);
+    },
+  };
+  const commandAbsenceRes = await verifyS3BucketSecurityStrict(commandClientExactAbsence, 'test-bucket');
+  assert(commandAbsenceRes.verified === true, 'G.cmd.6: Command-based client with exact absence verified successfully');
+
+  // G.cmd.7: Exact command dispatch order: Object Lock -> Versioning -> Lifecycle
+  const dispatchOrder = [];
+  const orderTrackingClient = {
+    send: async (cmd) => {
+      dispatchOrder.push(cmd.constructor.name);
+      if (cmd instanceof GetObjectLockConfigurationCommand) throw standardExpectedLockNotFoundErr;
+      if (cmd instanceof GetBucketVersioningCommand) return { Status: undefined };
+      if (cmd instanceof GetBucketLifecycleConfigurationCommand) return validLifecycleConfig;
+      throw new Error(`Unexpected command: ${cmd.constructor.name}`);
+    },
+  };
+  const orderRes = await verifyS3BucketSecurityStrict(orderTrackingClient, 'test-bucket');
+  assert(orderRes.verified === true, 'G.cmd.7a: Order tracking client verified successfully');
+  assert(
+    dispatchOrder.length === 3 &&
+    dispatchOrder[0] === 'GetObjectLockConfigurationCommand' &&
+    dispatchOrder[1] === 'GetBucketVersioningCommand' &&
+    dispatchOrder[2] === 'GetBucketLifecycleConfigurationCommand',
+    'G.cmd.7b: Exact command dispatch order confirmed: Object Lock -> Versioning -> Lifecycle'
+  );
+
+  // G.cmd.8: Command-based client versioning command strict validation
+  const commandVersioningEnabledClient = {
+    send: async (cmd) => {
+      if (cmd instanceof GetObjectLockConfigurationCommand) throw standardExpectedLockNotFoundErr;
+      if (cmd instanceof GetBucketVersioningCommand) return { Status: 'Enabled' };
+      return validLifecycleConfig;
+    },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandVersioningEnabledClient, 'test-bucket'),
+    'E_VERSIONING_NOT_UNVERSIONED',
+    'G.cmd.8: Command-based client rejects enabled versioning'
+  );
+
+  // G.cmd.9: Command-based client lifecycle command strict validation
+  const commandLifecycleWrongDaysClient = {
+    send: async (cmd) => {
+      if (cmd instanceof GetObjectLockConfigurationCommand) throw standardExpectedLockNotFoundErr;
+      if (cmd instanceof GetBucketVersioningCommand) return { Status: undefined };
+      if (cmd instanceof GetBucketLifecycleConfigurationCommand) {
+        return {
+          Rules: [
+            {
+              ID: 'ProjectsLifecycleRule5Day',
+              Status: 'Enabled',
+              Filter: { Prefix: 'projects/' },
+              Expiration: { Days: 5 },
+              AbortIncompleteMultipartUpload: { DaysAfterInitiation: 1 },
+            },
+          ],
+        };
+      }
+    },
+  };
+  await assertRejects(
+    () => verifyS3BucketSecurityStrict(commandLifecycleWrongDaysClient, 'test-bucket'),
+    'E_INVALID_EXPIRATION_DAYS',
+    'G.cmd.9: Command-based client rejects invalid lifecycle expiration days'
+  );
 
   // G.2: Reject production bucket
   await assertRejects(

@@ -1,3 +1,9 @@
+import {
+  GetObjectLockConfigurationCommand,
+  GetBucketVersioningCommand,
+  GetBucketLifecycleConfigurationCommand,
+} from '@aws-sdk/client-s3';
+
 /**
  * Phase 7B.2A: Strict S3 Security & Lifecycle Configuration Validator
  *
@@ -61,7 +67,33 @@ export function assertStrictArray(arr, name) {
   }
 }
 
+async function executeS3Op(s3Client, method, CommandClass, params) {
+  if (typeof s3Client[method] === 'function') {
+    return await s3Client[method](params);
+  }
+  if (typeof s3Client.send === 'function') {
+    return await s3Client.send(new CommandClass(params));
+  }
+  throw new TypeError(`E_UNSUPPORTED_CLIENT: S3 client must implement .${method}() or .send()`);
+}
+
 export async function verifyS3BucketSecurityStrict(s3Client, bucketName) {
+  if (!s3Client || typeof s3Client !== 'object') {
+    throw new TypeError('E_UNSUPPORTED_CLIENT: s3Client must be an object');
+  }
+
+  const isCommandBased = typeof s3Client.send === 'function';
+  const isCompleteAggregated =
+    typeof s3Client.getObjectLockConfiguration === 'function' &&
+    typeof s3Client.getBucketVersioning === 'function' &&
+    typeof s3Client.getBucketLifecycleConfiguration === 'function';
+
+  if (!isCommandBased && !isCompleteAggregated) {
+    throw new TypeError(
+      'E_UNSUPPORTED_CLIENT: S3 client must implement .send() or all three aggregated methods (getObjectLockConfiguration, getBucketVersioning, getBucketLifecycleConfiguration)'
+    );
+  }
+
   if (!bucketName || typeof bucketName !== 'string') {
     throw new Error('E_INVALID_BUCKET_NAME: bucketName must be a non-empty string');
   }
@@ -72,25 +104,38 @@ export async function verifyS3BucketSecurityStrict(s3Client, bucketName) {
   }
 
   // 1. S3 Object Lock Validation: Any HTTP 200 response means Object Lock exists/enabled
+  let objectLockResponseReceived = false;
   try {
-    await s3Client.getObjectLockConfiguration({ Bucket: bucketName });
-    throw new Error('E_OBJECT_LOCK_ENABLED: Phase 7B bucket must NOT have Object Lock enabled or configured');
+    await executeS3Op(
+      s3Client,
+      'getObjectLockConfiguration',
+      GetObjectLockConfigurationCommand,
+      { Bucket: bucketName }
+    );
+    objectLockResponseReceived = true;
   } catch (err) {
-    if (err.message && err.message.includes('E_OBJECT_LOCK_ENABLED')) {
-      throw err;
-    }
-    const isExactAbsence =
+    const isExactName =
       err.name === 'ObjectLockConfigurationNotFoundError' ||
-      err.Code === 'ObjectLockConfigurationNotFoundError' ||
-      (err.$metadata && err.$metadata.httpStatusCode === 404 && err.name === 'ObjectLockConfigurationNotFoundError');
+      err.Code === 'ObjectLockConfigurationNotFoundError';
+    const isWrongStatus = Boolean(err.$metadata && err.$metadata.httpStatusCode !== 404);
+    const isExactAbsence = isExactName && !isWrongStatus;
 
     if (!isExactAbsence) {
       throw new Error(`E_UNEXPECTED_OBJECT_LOCK_RESPONSE: Expected ObjectLockConfigurationNotFoundError, got "${err.name || err.Code}"`);
     }
   }
 
+  if (objectLockResponseReceived) {
+    throw new Error('E_OBJECT_LOCK_ENABLED: Phase 7B bucket must NOT have Object Lock enabled or configured');
+  }
+
   // 2. S3 Versioning Validation: Bucket must be completely unversioned (Status undefined)
-  const versioning = await s3Client.getBucketVersioning({ Bucket: bucketName });
+  const versioning = await executeS3Op(
+    s3Client,
+    'getBucketVersioning',
+    GetBucketVersioningCommand,
+    { Bucket: bucketName }
+  );
   if (typeof versioning !== 'object' || versioning === null) {
     throw new Error('E_MALFORMED_VERSIONING_RESPONSE: Versioning response must be an object');
   }
@@ -101,7 +146,12 @@ export async function verifyS3BucketSecurityStrict(s3Client, bucketName) {
   }
 
   // 3. S3 Lifecycle Configuration Validation
-  const lifecycle = await s3Client.getBucketLifecycleConfiguration({ Bucket: bucketName });
+  const lifecycle = await executeS3Op(
+    s3Client,
+    'getBucketLifecycleConfiguration',
+    GetBucketLifecycleConfigurationCommand,
+    { Bucket: bucketName }
+  );
   if (!lifecycle || !lifecycle.Rules) {
     throw new Error('E_MISSING_LIFECYCLE_RULES: Lifecycle configuration has no Rules');
   }
