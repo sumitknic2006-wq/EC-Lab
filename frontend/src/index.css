@@ -95,12 +95,18 @@ html {
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
   scroll-behavior: smooth;
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
 }
 
 body {
   margin: 0;
   padding: 0;
   min-height: 100vh;
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
   background-color: var(--bg-primary);
   background-image: 
     radial-gradient(circle at 18% 12%, rgba(14, 165, 233, 0.10) 0%, transparent 40%),
@@ -116,6 +122,9 @@ body {
   min-height: 100vh;
   display: flex;
   flex-direction: column;
+  overflow-x: hidden;
+  max-width: 100vw;
+  width: 100%;
 }
 
 /* Accessibility Focus */
@@ -132,6 +141,20 @@ body {
   margin: 0 auto;
   padding-left: 1.5rem;
   padding-right: 1.5rem;
+}
+
+@media (max-width: 768px) {
+  .container-page {
+    padding-left: 1rem;
+    padding-right: 1rem;
+  }
+}
+
+@media (max-width: 374px) {
+  .container-page {
+    padding-left: 0.75rem;
+    padding-right: 0.75rem;
+  }
 }
 
 /* Gradient Text */
@@ -7484,3 +7507,762 @@ body {
     font-size: 1.5rem;
   }
 }
+
+/* ==========================================================================
+   EC LAB — Comprehensive Responsive Foundation & Layout Optimization
+   Covers: 320px, 360px, 375px, 390px, 430px, 768px, 1024px, 1280px, 1440px, 1920px
+   ========================================================================== */
+
+/* --------------------------------------------------------------------------
+   1. App Layout Foundation & Header / Footer Components
+   -------------------------------------------------------------------------- */
+.app-layout-wrapper {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: var(--bg-primary);
+  color: var(--text-secondary);
+  width: 100%;
+  overflow-x: hidden;
+}
+
+.app-layout-main {
+  flex: 1;
+  padding-top: 2rem;
+  padding-bottom: 3.5rem;
+  width: 100%;
+}
+
+/* Header: Mobile Navigation Drawer & Hamburger Toggle */
+.pe-mobile-menu-toggle {
+  display: none;
+  background: none;
+  border: 1.5px solid #dfe3e8;
+  border-radius: 8px;
+  width: 42px;
+  height: 42px;
+  padding: 10px 8px;
+  flex-direction: column;
+  justify-content: space-around;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.pe-mobile-menu-toggle:hover {
+  background: #edf9f8;
+  border-color: #10847e;
+}
+
+.pe-menu-bar {
+  display: block;
+  width: 100%;
+  height: 2.5px;
+  background-color: #30363c;
+  border-radius: 2px;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.pe-mobile-menu-toggle.is-active .pe-bar-top {
+  transform: translateY(6px) rotate(45deg);
+  background-color: #10847e;
+}
+
+.pe-mobile-menu-toggle.is-active .pe-bar-mid {
+  opacity: 0;
+  transform: scaleX(0);
+}
+
+.pe-mobile-menu-toggle.is-active .pe-bar-bot {
+  transform: translateY(-6px) rotate(-45deg);
+  background-color: #10847e;
+}
+
+.pe-mobile-drawer {
+  background: #ffffff;
+  border-bottom: 2px solid #10847e;
+  box-shadow: 0 16px 32px rgba(15, 23, 42, 0.12);
+  animation: peDrawerSlideDown 0.25s ease-out;
+  position: relative;
+  z-index: 150;
+  width: 100%;
+}
+
+@keyframes peDrawerSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.pe-mobile-drawer-content {
+  padding: 1.25rem 0 1.75rem 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.pe-mobile-drawer-section {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+}
+
+.pe-mobile-drawer-title {
+  font-size: 0.72rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #8897a2;
+  margin-bottom: 0.25rem;
+}
+
+.pe-mobile-campus-select {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.65rem 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 600;
+  color: #1b3b6f;
+  background-color: #edf8ff;
+  border: 1.5px solid #c8ece9;
+  border-radius: 8px;
+  cursor: pointer;
+  outline: none;
+}
+
+.pe-mobile-nav-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.pe-mobile-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 44px;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.92rem;
+  font-weight: 600;
+  color: #30363c;
+  text-decoration: none;
+  border-radius: 8px;
+  transition: all 0.15s ease;
+  background-color: #f8fafc;
+  border: 1px solid #f1f5f9;
+}
+
+.pe-mobile-nav-item:hover,
+.pe-mobile-nav-item:active {
+  background-color: #edf9f8;
+  color: #10847e;
+  border-color: #c8ece9;
+}
+
+.pe-mobile-nav-item.pe-mobile-highlight {
+  background: linear-gradient(135deg, #10847e 0%, #0e706b 100%);
+  color: #ffffff;
+  border-color: #10847e;
+  font-weight: 700;
+}
+
+.pe-mobile-logout-btn {
+  width: 100%;
+  min-height: 44px;
+  padding: 0.7rem 0.85rem;
+  font-size: 0.88rem;
+  font-weight: 700;
+  color: #e11d48;
+  background-color: #fff1f2;
+  border: 1px solid #fecdd3;
+  border-radius: 8px;
+  cursor: pointer;
+  margin-top: 0.35rem;
+  text-align: center;
+  transition: all 0.15s ease;
+}
+
+.pe-mobile-logout-btn:hover {
+  background-color: #ffe4e6;
+}
+
+/* Institutional Footer Responsive Classes */
+.pe-footer {
+  background-color: #ffffff;
+  border-top: 1px solid var(--border-medium);
+  padding-top: 4rem;
+  padding-bottom: 3rem;
+  margin-top: auto;
+  width: 100%;
+}
+
+.pe-footer-grid {
+  display: grid;
+  grid-template-columns: 2fr 1fr 1fr 1fr;
+  gap: 3rem;
+  margin-bottom: 3rem;
+}
+
+.pe-footer-brand-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.pe-footer-logo-row {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 1rem;
+}
+
+.pe-footer-logo-img {
+  width: 32px;
+  height: 32px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+}
+
+.pe-footer-logo-text {
+  font-family: var(--font-heading);
+  font-size: 1.25rem;
+  font-weight: 800;
+  color: #0f2942;
+}
+
+.pe-footer-logo-accent {
+  color: #00a86b;
+}
+
+.pe-footer-desc {
+  font-size: 0.88rem;
+  color: var(--text-muted);
+  max-width: 340px;
+  line-height: 1.6;
+  margin: 0;
+}
+
+.pe-footer-nav-col {
+  display: flex;
+  flex-direction: column;
+}
+
+.pe-footer-col-title {
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  color: var(--text-primary);
+  letter-spacing: 0.05em;
+  margin-bottom: 1rem;
+}
+
+.pe-footer-col-links {
+  display: flex;
+  flex-direction: column;
+  gap: 0.65rem;
+}
+
+.pe-footer-link {
+  font-size: 0.88rem;
+  color: var(--text-secondary);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.pe-footer-link:hover {
+  color: #10847e;
+}
+
+.pe-footer-bottom {
+  padding-top: 2rem;
+  border-top: 1px solid var(--border-medium);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  font-size: 0.82rem;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+  gap: 1rem;
+}
+
+.pe-footer-copyright {
+  line-height: 1.5;
+}
+
+.pe-footer-badges {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+.pe-footer-badge-sep {
+  color: var(--border-medium);
+}
+
+/* Fluid Marketing Titles */
+.workflow-main-title,
+.capabilities-main-title,
+.pricing-main-title {
+  font-family: var(--font-heading);
+  font-size: 2.5rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  letter-spacing: -0.03em;
+  line-height: 1.2;
+}
+
+.workflow-main-title {
+  margin: 0 0 1.5rem 0;
+}
+
+.capabilities-main-title {
+  margin: 0 auto 3.5rem auto;
+  max-width: 700px;
+}
+
+.pricing-main-title {
+  margin: 0 auto 3.5rem auto;
+  max-width: 600px;
+}
+
+/* --------------------------------------------------------------------------
+   2. Responsive Breakpoint Overrides: Tablet (1024px and below)
+   -------------------------------------------------------------------------- */
+@media (max-width: 1024px) {
+  .workflow-main-title,
+  .capabilities-main-title,
+  .pricing-main-title {
+    font-size: 2.1rem;
+  }
+  .capabilities-main-title,
+  .pricing-main-title {
+    margin-bottom: 2.5rem;
+  }
+  .pe-footer-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 2.25rem;
+  }
+  .pe-search-form {
+    max-width: 600px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   3. Responsive Breakpoint Overrides: Mobile & Small Tablet (768px and below)
+   -------------------------------------------------------------------------- */
+@media (max-width: 768px) {
+  .pe-mobile-menu-toggle {
+    display: flex;
+  }
+  .pe-sub-navbar {
+    display: none; /* Secondary nav links cleanly accessible via mobile drawer */
+  }
+  .app-layout-main {
+    padding-top: 1.25rem;
+    padding-bottom: 2.5rem;
+  }
+  .workflow-main-title,
+  .capabilities-main-title,
+  .pricing-main-title {
+    font-size: 1.75rem;
+  }
+  .pe-hero-sky-backdrop {
+    padding: 2.5rem 0 1.75rem 0;
+  }
+  .pe-search-form {
+    margin: 1.25rem auto 1.75rem auto;
+  }
+  .pe-header-right-group {
+    gap: 0.65rem;
+  }
+  .pe-cart-btn {
+    padding: 0.35rem 0.5rem;
+  }
+  .pe-cart-label {
+    display: none; /* Icon and badge remain visible and tap-friendly */
+  }
+  .pe-user-profile-btn {
+    padding: 0.35rem 0.5rem;
+  }
+  .pe-user-name {
+    display: none; /* Avatar displays cleanly */
+  }
+  .pe-logout-btn {
+    padding: 0.3rem 0.5rem;
+    font-size: 0.72rem;
+  }
+  .pe-login-btn span {
+    display: none; /* Login icon remains touch-friendly */
+  }
+  .pe-login-btn {
+    padding: 0.4rem;
+  }
+
+  /* Submissions Dashboard */
+  .submissions-container {
+    padding-top: 1.5rem;
+    padding-bottom: 3.5rem;
+  }
+  .submissions-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1.25rem;
+  }
+  .submissions-header-actions {
+    display: flex;
+    gap: 0.75rem;
+    width: 100%;
+  }
+  .submissions-header-actions .btn-primary,
+  .submissions-header-actions .btn-secondary {
+    flex: 1;
+    justify-content: center;
+    text-align: center;
+    min-height: 44px;
+  }
+  .submission-card {
+    padding: 1.5rem 1.25rem;
+  }
+  .submission-card-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+  .submission-title-group {
+    width: 100%;
+  }
+  .submission-card-title {
+    font-size: 1.25rem;
+  }
+  .submission-qr-section {
+    padding: 1.25rem 1rem;
+  }
+  .submission-qr-body {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  .submission-qr-preview-box {
+    margin: 0 auto;
+    width: 150px;
+    height: 150px;
+  }
+  .submission-qr-actions-row {
+    display: grid;
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+    width: 100%;
+  }
+  .submission-qr-actions-row .btn-qr-action {
+    width: 100%;
+    min-height: 42px;
+    justify-content: center;
+  }
+
+  /* Review Dashboard */
+  .review-dashboard-header {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  .review-dashboard-header-badge {
+    width: 100%;
+    justify-content: space-between;
+  }
+  .review-filters-bar {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 1rem;
+  }
+  .review-dept-filter-wrap {
+    width: 100%;
+  }
+  .review-dept-select {
+    width: 100%;
+  }
+  .review-queue-list {
+    max-height: 340px;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   4. Responsive Breakpoint Overrides: Standard Mobile (640px and below)
+   -------------------------------------------------------------------------- */
+@media (max-width: 640px) {
+  /* Hide desktop location wrapper from level 1 navbar on mobile; fully available in mobile drawer */
+  .pe-location-wrapper {
+    display: none;
+  }
+  .pe-nav-divider {
+    display: none;
+  }
+  .pe-footer {
+    padding-top: 2.5rem;
+    padding-bottom: 2rem;
+  }
+  .pe-footer-grid {
+    grid-template-columns: 1fr;
+    gap: 2rem;
+    margin-bottom: 2rem;
+  }
+  .pe-footer-bottom {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.75rem;
+  }
+
+  /* Microsoft Auth Cards */
+  .ms-auth-wrapper {
+    padding: 2rem 1rem 2.5rem 1rem;
+    min-height: calc(100vh - 100px);
+  }
+  .ms-auth-card {
+    padding: 2rem 1.25rem 1.75rem 1.25rem;
+    border-radius: 12px;
+  }
+  .ms-card-title {
+    font-size: 1.4rem;
+  }
+  .ms-input-field {
+    min-height: 44px;
+    font-size: 16px; /* Prevents auto-zoom on iOS */
+  }
+  .ms-btn-primary {
+    min-height: 44px;
+  }
+
+  /* Student Submission Form */
+  .submit-page-wrapper {
+    padding: 0 0.85rem;
+    margin: 1.5rem auto 3rem auto;
+  }
+  .submit-card {
+    padding: 1.5rem 1.15rem;
+    border-radius: var(--radius-lg);
+  }
+  .submit-title {
+    font-size: 1.55rem;
+  }
+  .submit-step-badge {
+    width: 28px;
+    height: 28px;
+    font-size: 0.85rem;
+  }
+  .submit-section-title {
+    font-size: 1.1rem;
+  }
+  .form-input, .form-textarea, .form-select {
+    font-size: 16px; /* Prevents iOS auto-zoom */
+    min-height: 44px;
+  }
+  .repeater-card {
+    padding: 1rem 0.85rem;
+  }
+  .tag-input-row {
+    flex-direction: column;
+  }
+  .tag-input-row .btn-secondary {
+    width: 100%;
+    min-height: 42px;
+  }
+
+  /* Canonical Verification Card */
+  .vfy-canonical-action-card {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 0.85rem;
+  }
+  .btn-copy-verification-link-vfy {
+    width: 100%;
+    min-height: 44px;
+  }
+
+  /* Profile Page */
+  .profile-wrapper {
+    padding: 1.25rem 0.85rem 3rem 0.85rem;
+  }
+  .profile-card {
+    padding: 1.5rem 1.15rem;
+    border-radius: var(--radius-lg);
+  }
+  .profile-header {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 1rem;
+  }
+  .profile-avatar {
+    width: 54px;
+    height: 54px;
+    font-size: 1.5rem;
+  }
+  .profile-name {
+    font-size: 1.35rem;
+  }
+  .profile-actions {
+    flex-direction: column;
+    width: 100%;
+  }
+  .profile-actions .btn-primary,
+  .profile-actions .btn-secondary {
+    width: 100%;
+    min-height: 44px;
+    text-align: center;
+    justify-content: center;
+  }
+
+  /* Printable Laboratory Badge Modal */
+  .badge-modal-card {
+    max-height: 94vh;
+    margin: 0 0.5rem;
+  }
+  .badge-modal-body {
+    padding: 1rem 0.85rem;
+  }
+  .lab-qr-badge {
+    padding: 1.15rem 0.85rem;
+  }
+  .badge-qr-core {
+    flex-direction: column;
+    align-items: center;
+    text-align: center;
+    gap: 1rem;
+    padding: 1rem 0.75rem;
+  }
+  .badge-scan-callout {
+    align-items: center;
+    text-align: center;
+  }
+  .badge-id-code {
+    align-self: center;
+  }
+  .badge-attribution-grid {
+    grid-template-columns: 1fr;
+    gap: 0.85rem;
+  }
+  .badge-modal-footer {
+    flex-direction: column-reverse;
+    gap: 0.5rem;
+  }
+  .badge-modal-footer .btn-print-badge,
+  .badge-modal-footer .btn-secondary {
+    width: 100%;
+    min-height: 44px;
+    justify-content: center;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   5. Responsive Breakpoint Overrides: Small Mobile (430px and below)
+   -------------------------------------------------------------------------- */
+@media (max-width: 430px) {
+  .pe-hero-main-title {
+    font-size: 1.55rem;
+  }
+  .pe-hero-sub-title {
+    font-size: 0.8rem;
+    line-height: 1.4;
+  }
+  .pe-search-capsule {
+    padding: 0.25rem 0.35rem 0.25rem 0.85rem;
+  }
+  .pe-search-input {
+    font-size: 0.85rem;
+    padding: 0.4rem 0.5rem;
+  }
+  .pe-btn-search {
+    padding: 0.5rem 1.1rem;
+    font-size: 0.82rem;
+  }
+  .results-summary {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.5rem;
+  }
+  .project-academic-meta {
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 0.25rem;
+  }
+  .meta-sep {
+    display: none;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   6. Responsive Breakpoint Overrides: Ultra-Compact Mobile (360px and below)
+   -------------------------------------------------------------------------- */
+@media (max-width: 360px) {
+  .pe-tagline {
+    display: none; /* Retain clean brand logo and title on 320px screens */
+  }
+  .pe-brand-name {
+    font-size: 1.05rem;
+  }
+  .pe-brand-logo-img {
+    width: 28px;
+    height: 28px;
+  }
+  .pe-hero-main-title {
+    font-size: 1.35rem;
+  }
+  .workflow-main-title,
+  .capabilities-main-title,
+  .pricing-main-title {
+    font-size: 1.4rem;
+  }
+  .ms-auth-card {
+    padding: 1.5rem 0.85rem;
+  }
+  .ms-brand-title {
+    font-size: 1.15rem;
+  }
+  .ms-card-title {
+    font-size: 1.25rem;
+  }
+  .submit-card {
+    padding: 1.25rem 0.75rem;
+  }
+  .submission-card {
+    padding: 1.15rem 0.75rem;
+  }
+  .vfy-meta-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* --------------------------------------------------------------------------
+   7. Large Desktop Viewport Scaling (1440px and 1920px)
+   -------------------------------------------------------------------------- */
+@media (min-width: 1440px) {
+  :root {
+    --container-max: 1360px;
+  }
+  .projects-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2rem;
+  }
+  .capabilities-grid-top {
+    grid-template-columns: repeat(2, 1fr);
+    gap: 2.5rem;
+  }
+  .capabilities-grid-bottom {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.25rem;
+  }
+  .pricing-grid {
+    grid-template-columns: repeat(3, 1fr);
+    gap: 2.25rem;
+  }
+}
+
+@media (min-width: 1920px) {
+  :root {
+    --container-max: 1480px;
+  }
+}
+

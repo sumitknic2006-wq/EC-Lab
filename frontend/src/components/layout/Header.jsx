@@ -14,10 +14,16 @@ export default function Header() {
   const [selectedCampus, setSelectedCampus] = useState('ECE Main Block • Lab 402');
   const [isLocationOpen, setIsLocationOpen] = useState(false);
   const [isWorkflowOpen, setIsWorkflowOpen] = useState(false);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
+    setIsMobileMenuOpen(false);
     navigate('/');
+  };
+
+  const closeMobileMenu = () => {
+    setIsMobileMenuOpen(false);
   };
 
   const campuses = [
@@ -182,6 +188,23 @@ export default function Header() {
                 {isAuthenticated && user?.role === 'faculty' ? 'Review Queue' : 'My Projects'}
               </span>
             </Link>
+
+            {/* Mobile Navigation Drawer Toggle */}
+            <button
+              type="button"
+              className={`pe-mobile-menu-toggle ${isMobileMenuOpen ? 'is-active' : ''}`}
+              onClick={() => {
+                setIsMobileMenuOpen((prev) => !prev);
+                setIsLocationOpen(false);
+                setIsWorkflowOpen(false);
+              }}
+              aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
+              aria-expanded={isMobileMenuOpen}
+            >
+              <span className="pe-menu-bar pe-bar-top" />
+              <span className="pe-menu-bar pe-bar-mid" />
+              <span className="pe-menu-bar pe-bar-bot" />
+            </button>
           </div>
         </div>
       </div>
@@ -261,6 +284,97 @@ export default function Header() {
           </div>
         </div>
       </nav>
+
+      {/* =========================================================================
+          MOBILE NAVIGATION DRAWER (Shown on viewports <= 768px when toggled)
+          ========================================================================= */}
+      {isMobileMenuOpen && (
+        <div className="pe-mobile-drawer" role="dialog" aria-modal="true" aria-label="Mobile Navigation Menu">
+          <div className="container-page pe-mobile-drawer-content">
+            {/* Mobile Campus Selector */}
+            <div className="pe-mobile-drawer-section">
+              <div className="pe-mobile-drawer-title">Academic Laboratory Wing</div>
+              <select
+                className="pe-mobile-campus-select"
+                value={selectedCampus}
+                onChange={(e) => setSelectedCampus(e.target.value)}
+                aria-label="Select Department Laboratory"
+              >
+                {campuses.map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+            </div>
+
+            {/* Mobile Navigation Links */}
+            <div className="pe-mobile-drawer-section">
+              <div className="pe-mobile-drawer-title">Explore Repository</div>
+              <div className="pe-mobile-nav-links">
+                <a href="#projects" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                  <span>📦 All Hardware Projects</span>
+                </a>
+                <Link to="/submit-project" className="pe-mobile-nav-item pe-mobile-highlight" onClick={closeMobileMenu}>
+                  <span>📄 Submit Academic Project</span>
+                </Link>
+                <Link to="/verify/demo-tag" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                  <span>🏷️ Physical Tag Verification Demo</span>
+                </Link>
+                <a href="#workflow" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                  <span>⚡ End-to-End Lab Workflow</span>
+                </a>
+                <a href="#capabilities" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                  <span>🛡️ Technical Capabilities</span>
+                </a>
+                <a href="#governance" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                  <span>🏛️ Governance &amp; Standards</span>
+                </a>
+              </div>
+            </div>
+
+            {/* Mobile User & Session Links */}
+            <div className="pe-mobile-drawer-section">
+              <div className="pe-mobile-drawer-title">Account &amp; Management</div>
+              <div className="pe-mobile-nav-links">
+                {isAuthenticated && user ? (
+                  <>
+                    <Link to="/profile" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                      <span>👤 {user.name} ({user.role})</span>
+                    </Link>
+                    {user.role === 'faculty' ? (
+                      <Link to="/review-dashboard" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                        <span>📋 Review Queue</span>
+                      </Link>
+                    ) : (
+                      <Link to="/my-submissions" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                        <span>📂 My Submissions</span>
+                      </Link>
+                    )}
+                    <Link to="/my-access-requests" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                      <span>🔑 Access Requests</span>
+                    </Link>
+                    <button
+                      type="button"
+                      className="pe-mobile-logout-btn"
+                      onClick={handleLogout}
+                    >
+                      Sign Out
+                    </button>
+                  </>
+                ) : (
+                  <>
+                    <Link to="/login" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                      <span>🔑 Sign In</span>
+                    </Link>
+                    <Link to="/signup" className="pe-mobile-nav-item pe-mobile-highlight" onClick={closeMobileMenu}>
+                      <span>📝 Register as Student</span>
+                    </Link>
+                  </>
+                )}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </header>
   );
 }

@@ -27,19 +27,7 @@ export default function PlatformCapabilitiesSection() {
         </div>
 
         {/* Heading */}
-        <h2
-          id="capabilities-title"
-          style={{
-            fontFamily: 'var(--font-heading)',
-            fontSize: '2.5rem',
-            fontWeight: 800,
-            color: 'var(--text-primary)',
-            letterSpacing: '-0.03em',
-            lineHeight: 1.2,
-            margin: '0 auto 3.5rem auto',
-            maxWidth: '700px',
-          }}
-        >
+        <h2 id="capabilities-title" className="capabilities-main-title">
           One platform. Your entire{' '}
           <span className="gradient-text">academic laboratory engine.</span>
         </h2>

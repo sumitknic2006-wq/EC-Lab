@@ -7,27 +7,12 @@ import Footer from './Footer';
  */
 export default function AppLayout({ children }) {
   return (
-    <div style={styles.wrapper}>
+    <div className="app-layout-wrapper">
       <Header />
-      <main style={styles.main}>
+      <main className="app-layout-main">
         {children}
       </main>
       <Footer />
     </div>
   );
 }
-
-const styles = {
-  wrapper: {
-    minHeight: '100vh',
-    display: 'flex',
-    flexDirection: 'column',
-    backgroundColor: 'var(--bg-primary)',
-    color: 'var(--text-secondary)',
-  },
-  main: {
-    flex: 1,
-    paddingTop: '2.5rem',
-    paddingBottom: '3.5rem',
-  },
-};

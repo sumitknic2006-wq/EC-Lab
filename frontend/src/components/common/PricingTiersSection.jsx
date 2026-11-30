@@ -28,19 +28,7 @@ export default function PricingTiersSection() {
         </div>
 
         {/* Heading */}
-        <h2
-          id="pricing-title"
-          style={{
-            fontFamily: 'var(--font-heading)',
-            fontSize: '2.5rem',
-            fontWeight: 800,
-            color: 'var(--text-primary)',
-            letterSpacing: '-0.03em',
-            lineHeight: 1.2,
-            margin: '0 auto 3.5rem auto',
-            maxWidth: '600px',
-          }}
-        >
+        <h2 id="pricing-title" className="pricing-main-title">
           Simple pricing that <br />
           <span className="gradient-text">pays for itself.</span>
         </h2>

@@ -59,8 +59,9 @@ export default function MySubmissionsPage() {
 
   // Cleanup pending copy feedback timers on component unmount
   useEffect(() => {
+    const timeouts = copyTimeoutRefs.current;
     return () => {
-      Object.values(copyTimeoutRefs.current).forEach(clearTimeout);
+      Object.values(timeouts).forEach(clearTimeout);
     };
   }, []);
 

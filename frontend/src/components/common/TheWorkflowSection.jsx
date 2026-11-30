@@ -31,18 +31,7 @@ export default function TheWorkflowSection() {
               <span>•</span> The Lab Workflow
             </div>
 
-            <h2
-              id="workflow-title"
-              style={{
-                fontFamily: 'var(--font-heading)',
-                fontSize: '2.5rem',
-                fontWeight: 800,
-                color: 'var(--text-primary)',
-                letterSpacing: '-0.03em',
-                lineHeight: 1.2,
-                margin: '0 0 1.5rem 0',
-              }}
-            >
+            <h2 id="workflow-title" className="workflow-main-title">
               From prototype to verified archive.{' '}
               <span className="gradient-text">Fully automated.</span>
             </h2>

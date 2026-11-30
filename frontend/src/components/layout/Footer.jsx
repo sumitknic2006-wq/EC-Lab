@@ -8,90 +8,75 @@ export default function Footer() {
   const currentYear = new Date().getFullYear();
 
   return (
-    <footer
-      style={{
-        backgroundColor: '#ffffff',
-        borderTop: '1px solid var(--border-medium)',
-        paddingTop: '4rem',
-        paddingBottom: '3rem',
-        marginTop: 'auto',
-      }}
-    >
+    <footer className="pe-footer">
       <div className="container-page">
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: '2fr 1fr 1fr 1fr',
-            gap: '3rem',
-            marginBottom: '3rem',
-          }}
-        >
+        <div className="pe-footer-grid">
           {/* Brand Column */}
-          <div>
-            <div style={{ display: 'flex', alignItems: 'center', gap: '0.65rem', marginBottom: '1rem' }}>
+          <div className="pe-footer-brand-col">
+            <div className="pe-footer-logo-row">
               <img
                 src="/images/smart-lab-icon.png"
                 alt="SMART LAB"
-                style={{ width: 32, height: 32, objectFit: 'contain', borderRadius: 'var(--radius-sm)' }}
+                className="pe-footer-logo-img"
               />
-              <span style={{ fontFamily: 'var(--font-heading)', fontSize: '1.25rem', fontWeight: 800, color: '#0f2942' }}>
-                SMART <span style={{ color: '#00a86b' }}>LAB</span>
+              <span className="pe-footer-logo-text">
+                SMART <span className="pe-footer-logo-accent">LAB</span>
               </span>
             </div>
-            <p style={{ fontSize: '0.88rem', color: 'var(--text-muted)', maxWidth: '340px', lineHeight: 1.6, margin: 0 }}>
+            <p className="pe-footer-desc">
               Smart laboratory repository and physical hardware verification system using tamper-proof QR &amp; NFC technology.
             </p>
           </div>
 
           {/* Nav Column 1 */}
-          <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-primary)', letterSpacing: '0.05em', marginBottom: '1rem' }}>
+          <div className="pe-footer-nav-col">
+            <div className="pe-footer-col-title">
               Repository
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <a href="#projects" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+            <div className="pe-footer-col-links">
+              <a href="#projects" className="pe-footer-link">
                 All Projects
               </a>
-              <a href="#workflow" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              <a href="#workflow" className="pe-footer-link">
                 The Workflow
               </a>
-              <a href="#capabilities" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              <a href="#capabilities" className="pe-footer-link">
                 Capabilities
               </a>
             </div>
           </div>
 
           {/* Nav Column 2 */}
-          <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-primary)', letterSpacing: '0.05em', marginBottom: '1rem' }}>
+          <div className="pe-footer-nav-col">
+            <div className="pe-footer-col-title">
               Hardware Verification
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <Link to="/verify/demo-tag" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+            <div className="pe-footer-col-links">
+              <Link to="/verify/demo-tag" className="pe-footer-link">
                 NFC Tag Demo
               </Link>
-              <a href="#projects" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              <a href="#projects" className="pe-footer-link">
                 QR Code Scanner
               </a>
-              <Link to="/signup" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              <Link to="/signup" className="pe-footer-link">
                 Student Access
               </Link>
             </div>
           </div>
 
           {/* Nav Column 3 */}
-          <div>
-            <div style={{ fontSize: '0.82rem', fontWeight: 700, textTransform: 'uppercase', color: 'var(--text-primary)', letterSpacing: '0.05em', marginBottom: '1rem' }}>
+          <div className="pe-footer-nav-col">
+            <div className="pe-footer-col-title">
               Account &amp; Security
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-              <Link to="/login" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+            <div className="pe-footer-col-links">
+              <Link to="/login" className="pe-footer-link">
                 Sign In
               </Link>
-              <Link to="/signup" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              <Link to="/signup" className="pe-footer-link">
                 Register as Student
               </Link>
-              <a href="#pricing" style={{ fontSize: '0.88rem', color: 'var(--text-secondary)', textDecoration: 'none' }}>
+              <a href="#pricing" className="pe-footer-link">
                 Faculty Licensing
               </a>
             </div>
@@ -99,23 +84,15 @@ export default function Footer() {
         </div>
 
         {/* Bottom Attribution */}
-        <div
-          style={{
-            paddingTop: '2rem',
-            borderTop: '1px solid var(--border-medium)',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            fontSize: '0.82rem',
-            color: 'var(--text-muted)',
-            flexWrap: 'wrap',
-            gap: '1rem',
-          }}
-        >
-          <div>&copy; {currentYear} Electronics &amp; Communication Engineering Laboratory. All rights reserved.</div>
-          <div style={{ display: 'flex', gap: '1.5rem' }}>
+        <div className="pe-footer-bottom">
+          <div className="pe-footer-copyright">
+            &copy; {currentYear} Electronics &amp; Communication Engineering Laboratory. All rights reserved.
+          </div>
+          <div className="pe-footer-badges">
             <span>Hardware Tagging v2.0</span>
+            <span className="pe-footer-badge-sep" aria-hidden="true">•</span>
             <span>REST API v1</span>
+            <span className="pe-footer-badge-sep" aria-hidden="true">•</span>
             <span>Tamper-proof Physical Audit</span>
           </div>
         </div>
