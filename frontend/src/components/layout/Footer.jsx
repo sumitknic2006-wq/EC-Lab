@@ -14,17 +14,21 @@ export default function Footer() {
           {/* Brand Column */}
           <div className="pe-footer-brand-col">
             <div className="pe-footer-logo-row">
-              <img
-                src="/images/smart-lab-icon.png"
-                alt="SMART LAB"
-                className="pe-footer-logo-img"
-              />
+              <span className="rb-brand-mark" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                  <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+                  <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(30 12 12)" />
+                  <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-30 12 12)" />
+                  <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(90 12 12)" />
+                </svg>
+              </span>
               <span className="pe-footer-logo-text">
                 SMART <span className="pe-footer-logo-accent">LAB</span>
               </span>
+              <span className="rb-pro-badge">Pro</span>
             </div>
             <p className="pe-footer-desc">
-              Smart laboratory repository and physical hardware verification system using tamper-proof QR &amp; NFC technology.
+              Smart laboratory repository and physical hardware verification system using tamper-proof QR technology.
             </p>
           </div>
 

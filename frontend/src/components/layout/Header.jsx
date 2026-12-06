@@ -4,26 +4,32 @@ import { useRouter } from '../../routes/useRouter';
 import { useAuth } from '../../context/useAuth';
 
 /**
- * Header Component - Exact PharmEasy Diagnostics Structure
- * Level 1: "Take it easy" tagline + PharmEasy teal brand + Location/Campus selector + Download App / Guidelines / Login / Cart
- * Level 2: Secondary horizontal navigation bar (Medicine/Projects, Lab Tests ⌵, Health Blogs, PLUS, Value Store, + Submit Project)
+ * Header Component - React Bits Pro Inspired Minimalist Navigation
+ * Preserves all authentication states, role-aware dashboard links,
+ * laboratory wing selection, and the responsive mobile navigation drawer.
  */
 export default function Header() {
   const { user, loading, logout, isAuthenticated } = useAuth();
   const { navigate } = useRouter();
+  const [showAnnouncement, setShowAnnouncement] = useState(true);
   const [selectedCampus, setSelectedCampus] = useState('ECE Main Block • Lab 402');
-  const [isLocationOpen, setIsLocationOpen] = useState(false);
-  const [isWorkflowOpen, setIsWorkflowOpen] = useState(false);
+  const [openMenu, setOpenMenu] = useState(null); // 'repository' | 'verification' | 'workspace' | null
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const handleLogout = async () => {
     await logout();
     setIsMobileMenuOpen(false);
+    setOpenMenu(null);
     navigate('/');
   };
 
-  const closeMobileMenu = () => {
+  const closeAllMenus = () => {
+    setOpenMenu(null);
     setIsMobileMenuOpen(false);
+  };
+
+  const toggleDropdown = (name) => {
+    setOpenMenu((prev) => (prev === name ? null : name));
   };
 
   const campuses = [
@@ -34,114 +40,186 @@ export default function Header() {
     'Communication & Microwave Lab',
   ];
 
+  const workspacePath =
+    isAuthenticated && (user?.role === 'faculty' || user?.role === 'admin')
+      ? '/review-dashboard'
+      : '/my-submissions';
+
+  const workspaceLabel =
+    isAuthenticated && (user?.role === 'faculty' || user?.role === 'admin')
+      ? 'Review Queue'
+      : 'My Projects';
+
   return (
     <header className="pe-master-header">
-      {/* =========================================================================
-          LEVEL 1: Primary Brand & Utility Header (PharmEasy Top Bar)
-          ========================================================================= */}
+      {/* Top Announcement Strip matching React Bits Pro header */}
+      {showAnnouncement && (
+        <div className="rb-announcement-bar" role="region" aria-label="Registry Announcement">
+          <div className="rb-announcement-inner">
+            <span>🎓 Institutional Academic Registry — Instant QR Verification &amp; Lab Archives</span>
+            <Link to="/verify/qr/SMARTLAB-QR-042" className="rb-announcement-pill">
+              SMARTLAB-QR-042 →
+            </Link>
+          </div>
+          <button
+            type="button"
+            className="rb-announcement-close"
+            onClick={() => setShowAnnouncement(false)}
+            aria-label="Dismiss announcement"
+          >
+            ×
+          </button>
+        </div>
+      )}
+
+      {/* Primary Single-Row Navigation Bar */}
       <div className="pe-main-navbar">
         <div className="container-page pe-navbar-container">
-          {/* Left: Tagline + Brand + Campus/Pincode Selector */}
+          {/* Left: Atom/Lab Mark + SMART LAB + Pro/QR Badge */}
           <div className="pe-brand-group">
-            <Link to="/" className="pe-brand-link" aria-label="SMART LAB Home">
-              <div className="pe-logo-stack">
-                <span className="pe-tagline">Take it easy</span>
-                <div className="pe-brand-title-row">
-                  <img
-                    src="/images/smart-lab-icon.png"
-                    alt="SMART LAB"
-                    className="pe-brand-logo-img"
-                    width="34"
-                    height="34"
-                  />
-                  <span className="pe-brand-name">SMART <span className="pe-brand-accent">LAB</span></span>
-                </div>
+            <Link to="/" className="pe-brand-link" aria-label="SMART LAB Home" onClick={closeAllMenus}>
+              <div className="pe-brand-title-row">
+                <span className="rb-brand-mark" aria-hidden="true">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+                    <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+                    <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(30 12 12)" />
+                    <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-30 12 12)" />
+                    <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(90 12 12)" />
+                  </svg>
+                </span>
+                <span className="pe-brand-name">
+                  SMART <span className="pe-brand-accent">LAB</span>
+                </span>
+                <span className="rb-pro-badge">Pro</span>
               </div>
+            </Link>
+          </div>
+
+          {/* Center: Clean Minimal Navigation Items with Dropdowns */}
+          <nav className="rb-desktop-nav" aria-label="Primary Navigation">
+            <div className="pe-subnav-dropdown-item">
+              <button
+                type="button"
+                className="rb-nav-link"
+                onClick={() => toggleDropdown('repository')}
+                aria-expanded={openMenu === 'repository'}
+              >
+                <span>Repository</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              {openMenu === 'repository' && (
+                <div className="pe-subnav-dropdown-menu" role="menu">
+                  <a href="/#projects" className="pe-dropdown-link" onClick={closeAllMenus}>
+                    <div className="pe-menu-link-title">📦 All Hardware Projects</div>
+                    <div className="pe-menu-link-desc">Explore verified ECE prototypes &amp; fabrication files</div>
+                  </a>
+                  <a href="/#workflow" className="pe-dropdown-link" onClick={closeAllMenus}>
+                    <div className="pe-menu-link-title">⚡ End-to-End Lab Workflow</div>
+                    <div className="pe-menu-link-desc">Automated pipeline from submission to QR archive</div>
+                  </a>
+                  <a href="/#capabilities" className="pe-dropdown-link" onClick={closeAllMenus}>
+                    <div className="pe-menu-link-title">🛡️ Technical Capabilities</div>
+                    <div className="pe-menu-link-desc">Schematics indexing, pinouts, and audit logs</div>
+                  </a>
+                </div>
+              )}
+            </div>
+
+            <div className="pe-subnav-dropdown-item">
+              <button
+                type="button"
+                className="rb-nav-link"
+                onClick={() => toggleDropdown('verification')}
+                aria-expanded={openMenu === 'verification'}
+              >
+                <span>Verification</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              {openMenu === 'verification' && (
+                <div className="pe-subnav-dropdown-menu" role="menu">
+                  <Link to="/verify/demo-tag" className="pe-dropdown-link" onClick={closeAllMenus}>
+                    <div className="pe-menu-link-title">🏷️ Physical Tag Verification</div>
+                    <div className="pe-menu-link-desc">Test interactive QR lookup &amp; public DTO boundaries</div>
+                  </Link>
+                  <Link to="/verify/qr/SMARTLAB-QR-042" className="pe-dropdown-link" onClick={closeAllMenus}>
+                    <div className="pe-menu-link-title">✅ Live Sample Verification</div>
+                    <div className="pe-menu-link-desc">Inspect verified project SMARTLAB-QR-042</div>
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            <div className="pe-subnav-dropdown-item">
+              <button
+                type="button"
+                className="rb-nav-link"
+                onClick={() => toggleDropdown('workspace')}
+                aria-expanded={openMenu === 'workspace'}
+              >
+                <span>Workspace</span>
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <polyline points="6 9 12 15 18 9" />
+                </svg>
+              </button>
+
+              {openMenu === 'workspace' && (
+                <div className="pe-subnav-dropdown-menu" role="menu">
+                  <Link to="/submit-project" className="pe-dropdown-link" onClick={closeAllMenus}>
+                    <div className="pe-menu-link-title">📄 Submit Academic Project</div>
+                    <div className="pe-menu-link-desc">Upload schematics, BOM, and request faculty approval</div>
+                  </Link>
+                  <Link to={workspacePath} className="pe-dropdown-link" onClick={closeAllMenus}>
+                    <div className="pe-menu-link-title">📋 {workspaceLabel}</div>
+                    <div className="pe-menu-link-desc">Manage project status, QR badges, and evaluations</div>
+                  </Link>
+                  <Link
+                    to={isAuthenticated && (user?.role === 'faculty' || user?.role === 'admin') ? '/access-requests' : '/my-access-requests'}
+                    className="pe-dropdown-link"
+                    onClick={closeAllMenus}
+                  >
+                    <div className="pe-menu-link-title">🔑 Private Access Requests</div>
+                    <div className="pe-menu-link-desc">Track or review encrypted schematic access grants</div>
+                  </Link>
+                </div>
+              )}
+            </div>
+
+            <a href="/#pricing" className="rb-nav-link" onClick={closeAllMenus}>
+              Access &amp; Tiers
+            </a>
+          </nav>
+
+          {/* Right: Quick QR Icon, Auth, Primary Dark Pill CTA, and Mobile Hamburger */}
+          <div className="pe-header-right-group">
+            <Link
+              to="/verify/demo-tag"
+              className="rb-header-icon-btn"
+              title="Verify QR Tag"
+              aria-label="Verify QR Tag"
+              onClick={closeAllMenus}
+            >
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                <rect x="3" y="3" width="7" height="7" rx="1" />
+                <rect x="14" y="3" width="7" height="7" rx="1" />
+                <rect x="3" y="14" width="7" height="7" rx="1" />
+                <path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h3v1h-3z" />
+              </svg>
             </Link>
 
             <span className="pe-nav-divider" aria-hidden="true" />
 
-            {/* Location / Campus Selector (Matching PharmEasy "Select Pincode") */}
-            <div className="pe-location-wrapper">
-              <button
-                type="button"
-                className="pe-location-btn"
-                onClick={() => {
-                  setIsLocationOpen((prev) => !prev);
-                  setIsWorkflowOpen(false);
-                }}
-                aria-expanded={isLocationOpen}
-                aria-haspopup="listbox"
-                title="Select Academic Laboratory Wing"
-              >
-                <div className="pe-location-meta">
-                  <span className="pe-location-label">Express access to</span>
-                  <div className="pe-location-value-row">
-                    <span className="pe-location-value">{selectedCampus}</span>
-                    <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-                      <polyline points="6 9 12 15 18 9" />
-                    </svg>
-                  </div>
-                </div>
-              </button>
-
-              {isLocationOpen && (
-                <ul className="pe-dropdown-menu pe-location-dropdown" role="listbox">
-                  <li className="pe-dropdown-header">Select Department Laboratory:</li>
-                  {campuses.map((c) => (
-                    <li
-                      key={c}
-                      role="option"
-                      aria-selected={c === selectedCampus}
-                      className={`pe-dropdown-item ${c === selectedCampus ? 'selected' : ''}`}
-                      onClick={() => {
-                        setSelectedCampus(c);
-                        setIsLocationOpen(false);
-                      }}
-                    >
-                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                        <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-                        <circle cx="12" cy="10" r="3" />
-                      </svg>
-                      <span>{c}</span>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          </div>
-
-          {/* Right: Quick Action Links (Download App, Offers, Login/Signup, Cart) */}
-          <div className="pe-header-right-group">
-            {/* Download App equivalent -> Physical QR / Tag Scanner */}
-            <Link
-              to="/verify/demo-tag"
-              className="pe-app-pill-btn"
-              title="Interactive Physical Hardware Tag Verification"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                <rect width="14" height="20" x="5" y="2" rx="2" ry="2" />
-                <line x1="12" y1="18" x2="12.01" y2="18" />
-              </svg>
-              <span>Verify Tag</span>
-            </Link>
-
-            {/* Offers equivalent -> Guidelines / Rubrics */}
-            <a href="#governance" className="pe-utility-link">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                <path d="M20.59 13.41l-7.17 7.17a2 2 0 0 1-2.83 0L2 12V2h10l8.59 8.59a2 2 0 0 1 0 2.82z" />
-                <line x1="7" y1="7" x2="7.01" y2="7" />
-              </svg>
-              <span>Guidelines</span>
-            </a>
-
-            {/* Authentication Group */}
             <div className="pe-auth-trigger-group">
               {loading ? (
                 <span className="pe-auth-loading">...</span>
               ) : isAuthenticated && user ? (
                 <div className="pe-user-logged-box">
-                  <Link to="/profile" className="pe-user-profile-btn" aria-label="View Profile">
+                  <Link to="/profile" className="pe-user-profile-btn" aria-label="View Profile" onClick={closeAllMenus}>
                     <span className="pe-user-avatar">
                       {user.name ? user.name.charAt(0).toUpperCase() : 'U'}
                     </span>
@@ -158,35 +236,18 @@ export default function Header() {
                   </button>
                 </div>
               ) : (
-                <Link to="/login" className="pe-login-btn">
-                  <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                    <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-                    <circle cx="12" cy="7" r="4" />
-                  </svg>
-                  <span>Login / Signup</span>
+                <Link to="/login" className="pe-login-btn" onClick={closeAllMenus}>
+                  <span>Sign In</span>
                 </Link>
               )}
             </div>
 
-            {/* Cart equivalent -> Workspace / Submissions */}
             <Link
-              to={isAuthenticated && user?.role === 'faculty' ? '/review-dashboard' : '/my-submissions'}
-              className="pe-cart-btn"
-              title="View your active submissions or review tasks"
+              to={isAuthenticated ? workspacePath : '/submit-project'}
+              className="rb-header-cta-btn"
+              onClick={closeAllMenus}
             >
-              <div className="pe-cart-icon-box">
-                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                  <circle cx="9" cy="21" r="1" />
-                  <circle cx="20" cy="21" r="1" />
-                  <path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6" />
-                </svg>
-                <span className="pe-cart-badge">
-                  {isAuthenticated && user?.role === 'faculty' ? 'Queue' : 'Lab'}
-                </span>
-              </div>
-              <span className="pe-cart-label">
-                {isAuthenticated && user?.role === 'faculty' ? 'Review Queue' : 'My Projects'}
-              </span>
+              {isAuthenticated ? workspaceLabel : 'Submit Project'}
             </Link>
 
             {/* Mobile Navigation Drawer Toggle */}
@@ -195,8 +256,7 @@ export default function Header() {
               className={`pe-mobile-menu-toggle ${isMobileMenuOpen ? 'is-active' : ''}`}
               onClick={() => {
                 setIsMobileMenuOpen((prev) => !prev);
-                setIsLocationOpen(false);
-                setIsWorkflowOpen(false);
+                setOpenMenu(null);
               }}
               aria-label={isMobileMenuOpen ? 'Close navigation menu' : 'Open navigation menu'}
               aria-expanded={isMobileMenuOpen}
@@ -209,89 +269,10 @@ export default function Header() {
         </div>
       </div>
 
-      {/* =========================================================================
-          LEVEL 2: Secondary Category & Service Navigation Bar (PharmEasy Sub-Navbar)
-          ========================================================================= */}
-      <nav className="pe-sub-navbar" aria-label="Secondary Laboratory Navigation">
-        <div className="container-page pe-subnav-container">
-          <div className="pe-subnav-links-row">
-            {/* Service 1: Hardware Projects (Matching "Medicine") */}
-            <a href="#projects" className="pe-subnav-item active">
-              <span>Hardware Projects</span>
-            </a>
-
-            {/* Service 2: Lab Workflows Dropdown (Matching "Lab Tests ⌵") */}
-            <div className="pe-subnav-dropdown-item">
-              <button
-                type="button"
-                className="pe-subnav-dropdown-trigger"
-                onClick={() => {
-                  setIsWorkflowOpen((prev) => !prev);
-                  setIsLocationOpen(false);
-                }}
-                aria-expanded={isWorkflowOpen}
-              >
-                <span>Lab Workflows</span>
-                <svg width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" aria-hidden="true">
-                  <polyline points="6 9 12 15 18 9" />
-                </svg>
-              </button>
-
-              {isWorkflowOpen && (
-                <div className="pe-subnav-dropdown-menu" role="menu">
-                  <a href="#workflow" className="pe-dropdown-link" onClick={() => setIsWorkflowOpen(false)}>
-                    <div className="pe-menu-link-title">⚡ End-to-End Lab Workflow</div>
-                    <div className="pe-menu-link-desc">From hardware prototype to verified institutional record</div>
-                  </a>
-                  <Link to="/verify/demo-tag" className="pe-dropdown-link" onClick={() => setIsWorkflowOpen(false)}>
-                    <div className="pe-menu-link-title">🏷️ Physical Tag Verification</div>
-                    <div className="pe-menu-link-desc">Test laser-etched QR and cryptographic NFC resolution</div>
-                  </Link>
-                  <Link to="/submit-project" className="pe-dropdown-link" onClick={() => setIsWorkflowOpen(false)}>
-                    <div className="pe-menu-link-title">📄 Thesis &amp; Schematics Submission</div>
-                    <div className="pe-menu-link-desc">Submit KiCad/Altium archives and system flowcharts</div>
-                  </Link>
-                  <a href="#capabilities" className="pe-dropdown-link" onClick={() => setIsWorkflowOpen(false)}>
-                    <div className="pe-menu-link-title">🛡️ Security &amp; Access Grants</div>
-                    <div className="pe-menu-link-desc">Faculty-supervised technical asset permission control</div>
-                  </a>
-                </div>
-              )}
-            </div>
-
-            {/* Service 3: Technical Documentation (Matching "Health Blogs") */}
-            <a href="#capabilities" className="pe-subnav-item">
-              <span>Technical Capabilities</span>
-            </a>
-
-            {/* Service 4: Institutional Governance (Matching "PLUS") */}
-            <a href="#governance" className="pe-subnav-item">
-              <span className="pe-plus-badge">PLUS</span>
-              <span>Governance &amp; Tiers</span>
-            </a>
-
-            {/* Service 5: Value Store equivalent -> Laboratory Standards */}
-            <a href="#workflow" className="pe-subnav-item">
-              <span>Academic Standards</span>
-            </a>
-          </div>
-
-          {/* Quick Submit Project Action Button */}
-          <div className="pe-subnav-right-cta">
-            <Link to="/submit-project" className="pe-btn-submit-quick">
-              + Submit Project
-            </Link>
-          </div>
-        </div>
-      </nav>
-
-      {/* =========================================================================
-          MOBILE NAVIGATION DRAWER (Shown on viewports <= 768px when toggled)
-          ========================================================================= */}
+      {/* Mobile Navigation Drawer (Shown on viewports <= 768px when toggled) */}
       {isMobileMenuOpen && (
         <div className="pe-mobile-drawer" role="dialog" aria-modal="true" aria-label="Mobile Navigation Menu">
           <div className="container-page pe-mobile-drawer-content">
-            {/* Mobile Campus Selector */}
             <div className="pe-mobile-drawer-section">
               <div className="pe-mobile-drawer-title">Academic Laboratory Wing</div>
               <select
@@ -306,50 +287,52 @@ export default function Header() {
               </select>
             </div>
 
-            {/* Mobile Navigation Links */}
             <div className="pe-mobile-drawer-section">
               <div className="pe-mobile-drawer-title">Explore Repository</div>
               <div className="pe-mobile-nav-links">
-                <a href="#projects" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                <a href="/#projects" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                   <span>📦 All Hardware Projects</span>
                 </a>
-                <Link to="/submit-project" className="pe-mobile-nav-item pe-mobile-highlight" onClick={closeMobileMenu}>
+                <Link to="/submit-project" className="pe-mobile-nav-item pe-mobile-highlight" onClick={closeAllMenus}>
                   <span>📄 Submit Academic Project</span>
                 </Link>
-                <Link to="/verify/demo-tag" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                <Link to="/verify/demo-tag" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                   <span>🏷️ Physical Tag Verification Demo</span>
                 </Link>
-                <a href="#workflow" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                <a href="/#workflow" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                   <span>⚡ End-to-End Lab Workflow</span>
                 </a>
-                <a href="#capabilities" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                <a href="/#capabilities" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                   <span>🛡️ Technical Capabilities</span>
                 </a>
-                <a href="#governance" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
-                  <span>🏛️ Governance &amp; Standards</span>
+                <a href="/#pricing" className="pe-mobile-nav-item" onClick={closeAllMenus}>
+                  <span>🏛️ Access &amp; Tiers</span>
                 </a>
               </div>
             </div>
 
-            {/* Mobile User & Session Links */}
             <div className="pe-mobile-drawer-section">
               <div className="pe-mobile-drawer-title">Account &amp; Management</div>
               <div className="pe-mobile-nav-links">
                 {isAuthenticated && user ? (
                   <>
-                    <Link to="/profile" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                    <Link to="/profile" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                       <span>👤 {user.name} ({user.role})</span>
                     </Link>
-                    {user.role === 'faculty' ? (
-                      <Link to="/review-dashboard" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                    {user.role === 'faculty' || user.role === 'admin' ? (
+                      <Link to="/review-dashboard" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                         <span>📋 Review Queue</span>
                       </Link>
                     ) : (
-                      <Link to="/my-submissions" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                      <Link to="/my-submissions" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                         <span>📂 My Submissions</span>
                       </Link>
                     )}
-                    <Link to="/my-access-requests" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                    <Link
+                      to={user.role === 'faculty' || user.role === 'admin' ? '/access-requests' : '/my-access-requests'}
+                      className="pe-mobile-nav-item"
+                      onClick={closeAllMenus}
+                    >
                       <span>🔑 Access Requests</span>
                     </Link>
                     <button
@@ -362,10 +345,10 @@ export default function Header() {
                   </>
                 ) : (
                   <>
-                    <Link to="/login" className="pe-mobile-nav-item" onClick={closeMobileMenu}>
+                    <Link to="/login" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                       <span>🔑 Sign In</span>
                     </Link>
-                    <Link to="/signup" className="pe-mobile-nav-item pe-mobile-highlight" onClick={closeMobileMenu}>
+                    <Link to="/signup" className="pe-mobile-nav-item pe-mobile-highlight" onClick={closeAllMenus}>
                       <span>📝 Register as Student</span>
                     </Link>
                   </>

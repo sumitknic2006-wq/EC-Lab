@@ -84,8 +84,8 @@ export default function TheWorkflowSection() {
                   style={{
                     fontSize: '0.7rem',
                     fontWeight: 700,
-                    color: '#0284c7',
-                    background: 'rgba(2, 132, 199, 0.08)',
+                    color: '#6d28d9',
+                    background: 'rgba(109, 40, 217, 0.08)',
                     padding: '0.2rem 0.5rem',
                     borderRadius: 'var(--radius-full)',
                   }}
@@ -101,8 +101,8 @@ export default function TheWorkflowSection() {
                       width: 28,
                       height: 28,
                       borderRadius: '50%',
-                      background: 'rgba(37, 99, 235, 0.12)',
-                      color: '#2563eb',
+                      background: 'rgba(109, 40, 217, 0.12)',
+                      color: '#6d28d9',
                       display: 'flex',
                       alignItems: 'center',
                       justifyContent: 'center',

@@ -50,7 +50,7 @@ export default function PlatformCapabilitiesSection() {
               </div>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
                 <span style={{ fontSize: '0.78rem', color: 'var(--text-muted)' }}>Project Status</span>
-                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-blue)', background: 'rgba(2,132,199,0.1)', padding: '0.2rem 0.6rem', borderRadius: 'var(--radius-full)' }}>
+                <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--accent-blue)', background: 'rgba(109, 40, 217, 0.09)', padding: '0.2rem 0.6rem', borderRadius: 'var(--radius-full)' }}>
                   APPROVED &amp; INDEXED
                 </span>
               </div>
@@ -67,7 +67,7 @@ export default function PlatformCapabilitiesSection() {
             </p>
 
             <div className="capability-mockup-area">
-              <div style={{ background: '#ffffff', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: '0.75rem', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: '#0284c7' }}>
+              <div style={{ background: '#ffffff', border: '1px solid var(--border-medium)', borderRadius: 'var(--radius-sm)', padding: '0.75rem', fontFamily: 'var(--font-mono)', fontSize: '0.75rem', color: '#6d28d9' }}>
                 &gt; Verified pinout: ESP32-S3 + SX1262 LoRa <br />
                 &gt; Signal integrity: 98.7% SNR @ 868MHz
               </div>

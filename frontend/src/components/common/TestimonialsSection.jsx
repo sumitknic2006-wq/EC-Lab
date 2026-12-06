@@ -37,12 +37,12 @@ export default function TestimonialsSection() {
               &ldquo;SMART LAB transformed our department research evaluations. We indexed over 120 hardware prototypes in one semester, and physical QR verification made faculty auditing seamless.&rdquo;
             </p>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div className="testimonial-author-row">
                 <div
                   className="author-avatar"
                   style={{
-                    background: 'linear-gradient(135deg, #0284c7 0%, #2563eb 100%)',
+                    background: 'linear-gradient(135deg, #5b21b6 0%, #7c3aed 100%)',
                     color: '#ffffff',
                     display: 'flex',
                     alignItems: 'center',
@@ -63,8 +63,8 @@ export default function TestimonialsSection() {
                 </div>
               </div>
 
-              {/* 5 Green Stars */}
-              <div className="testimonial-stars" aria-label="5 stars rating">
+              {/* 5 Violet Stars */}
+              <div className="testimonial-stars" style={{ color: '#7c3aed', marginBottom: 0 }} aria-label="5 stars rating">
                 {'★★★★★'.split('').map((star, i) => (
                   <span key={i}>{star}</span>
                 ))}
@@ -78,12 +78,12 @@ export default function TestimonialsSection() {
               &ldquo;The best academic tool investment we made this year. Automated schematic archiving alone saves our laboratory engineers 30 hours per evaluation cycle on documentation checks.&rdquo;
             </p>
 
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
               <div className="testimonial-author-row">
                 <div
                   className="author-avatar"
                   style={{
-                    background: 'linear-gradient(135deg, #06b6d4 0%, #0284c7 100%)',
+                    background: 'linear-gradient(135deg, #7c3aed 0%, #a78bfa 100%)',
                     color: '#ffffff',
                     display: 'flex',
                     alignItems: 'center',
@@ -104,8 +104,8 @@ export default function TestimonialsSection() {
                 </div>
               </div>
 
-              {/* 5 Green Stars */}
-              <div className="testimonial-stars" aria-label="5 stars rating">
+              {/* 5 Violet Stars */}
+              <div className="testimonial-stars" style={{ color: '#7c3aed', marginBottom: 0 }} aria-label="5 stars rating">
                 {'★★★★★'.split('').map((star, i) => (
                   <span key={i}>{star}</span>
                 ))}
@@ -115,19 +115,9 @@ export default function TestimonialsSection() {
         </div>
 
         {/* 4-Column Metrics Counter Row */}
-        <div
-          style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(4, 1fr)',
-            gap: '2rem',
-            maxWidth: '1000px',
-            margin: '0 auto',
-            paddingTop: '2rem',
-            borderTop: '1px solid var(--border-medium)',
-          }}
-        >
+        <div className="metrics-row">
           <div>
-            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: 'var(--accent-blue)' }}>
+            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: '#6d28d9' }}>
               94%
             </div>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
@@ -136,7 +126,7 @@ export default function TestimonialsSection() {
           </div>
 
           <div>
-            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: '#10b981' }}>
+            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: '#0b0b0f' }}>
               120+
             </div>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
@@ -145,7 +135,7 @@ export default function TestimonialsSection() {
           </div>
 
           <div>
-            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: 'var(--accent-blue)' }}>
+            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: '#7c3aed' }}>
               30hr
             </div>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>
@@ -154,7 +144,7 @@ export default function TestimonialsSection() {
           </div>
 
           <div>
-            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: '#2563eb' }}>
+            <div style={{ fontFamily: 'var(--font-heading)', fontSize: '2.5rem', fontWeight: 800, color: '#0b0b0f' }}>
               10x
             </div>
             <div style={{ fontSize: '0.85rem', color: 'var(--text-muted)', marginTop: '0.25rem' }}>

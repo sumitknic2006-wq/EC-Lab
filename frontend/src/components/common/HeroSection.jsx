@@ -2,14 +2,88 @@ import { useState } from 'react';
 import { Link } from '../../routes/router';
 import { useRouter } from '../../routes/useRouter';
 
+const SHOWCASE_3D_CARDS = [
+  {
+    posClass: 'pos-far-left',
+    chip: 'QR-042',
+    title: 'QR Registry Check',
+    meta: 'Instant Status Audit',
+    to: '/verify/qr/SMARTLAB-QR-042',
+    icon: (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <rect x="3" y="3" width="7" height="7" rx="1" />
+        <rect x="14" y="3" width="7" height="7" rx="1" />
+        <rect x="3" y="14" width="7" height="7" rx="1" />
+        <path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h3v1h-3z" />
+      </svg>
+    ),
+  },
+  {
+    posClass: 'pos-left',
+    chip: 'ENERGY',
+    title: 'Smart Energy Predictor',
+    meta: 'Edge Telemetry Archive',
+    to: '/projects/smart-energy-predictor',
+    icon: (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" />
+      </svg>
+    ),
+  },
+  {
+    posClass: 'pos-center',
+    chip: 'APPROVED',
+    title: 'IoT Environmental Node',
+    meta: 'ECE Lab 402 • LoRaWAN',
+    to: '/projects/iot-environmental-node',
+    icon: (
+      <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <rect x="4" y="4" width="16" height="16" rx="2" />
+        <rect x="9" y="9" width="6" height="6" />
+        <line x1="9" y1="1" x2="9" y2="4" />
+        <line x1="15" y1="1" x2="15" y2="4" />
+        <line x1="9" y1="20" x2="9" y2="23" />
+        <line x1="15" y1="20" x2="15" y2="23" />
+        <line x1="20" y1="9" x2="23" y2="9" />
+        <line x1="20" y1="14" x2="23" y2="14" />
+        <line x1="1" y1="9" x2="4" y2="9" />
+        <line x1="1" y1="14" x2="4" y2="14" />
+      </svg>
+    ),
+  },
+  {
+    posClass: 'pos-right',
+    chip: 'SYSTEMS',
+    title: 'Campus Event Portal',
+    meta: 'Verified Lab Stack',
+    to: '/projects/campus-event-portal',
+    icon: (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <rect x="2" y="3" width="20" height="14" rx="2" />
+        <line x1="8" y1="21" x2="16" y2="21" />
+        <line x1="12" y1="17" x2="12" y2="21" />
+      </svg>
+    ),
+  },
+  {
+    posClass: 'pos-far-right',
+    chip: 'DEMO',
+    title: 'Physical Tag Sandbox',
+    meta: 'Security Boundary Demo',
+    to: '/verify/demo-tag',
+    icon: (
+      <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8">
+        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+        <polyline points="9 12 11 14 15 10" />
+      </svg>
+    ),
+  },
+];
+
 /**
- * HeroSection Component - Exact PharmEasy Diagnostics Template
- * Based on https://pharmeasy.in/diagnostics:
- * 1. Sky blue gradient background
- * 2. Big bold heading: "Earliest Slot: 1:00 PM, Today"
- * 3. Central rounded search capsule with teal "Search" button
- * 4. 4 quick-action cards row (All Tests, Packages, Physical Tag, Submit Project)
- * 5. "Book Lab Test Online with PharmEasy" 3 colorful promotional showcase banners
+ * HeroSection Component - React Bits Pro Aesthetic with 3D Curved Showcase
+ * Matches the crisp white background, right-side halftone dot wave,
+ * bold black + violet gradient headline, pill CTAs, and interactive 3D browser frame.
  */
 export default function HeroSection() {
   const { navigate } = useRouter();
@@ -31,220 +105,121 @@ export default function HeroSection() {
     }
   };
 
-  const handleQuickFilter = (category) => {
-    const projectsSection = document.getElementById('projects');
-    if (projectsSection) {
-      projectsSection.scrollIntoView({ behavior: 'smooth' });
-      const buttons = projectsSection.querySelectorAll('button');
-      for (const btn of buttons) {
-        if (btn.textContent.trim().toLowerCase().includes(category.toLowerCase())) {
-          btn.click();
-          break;
-        }
-      }
-    } else {
-      navigate('/#projects');
-    }
-  };
-
   return (
     <section className="pe-hero-section" aria-labelledby="pe-hero-heading">
-      {/* Sky Blue Ambient Gradient Area */}
-      <div className="pe-hero-sky-backdrop">
-        <div className="container-page pe-hero-container">
-          {/* Main Hero Heading (PharmEasy Diagnostics exact title style) */}
-          <div className="pe-hero-heading-block">
-            <h1 id="pe-hero-heading" className="pe-hero-main-title">
-              Earliest Slot: 1:00 PM, Today
-            </h1>
-            <p className="pe-hero-sub-title">
-              Academic Session 2025–2026 • Verified Departmental Hardware Projects &amp; Anti-Cloning Tags
-            </p>
-          </div>
+      {/* Right-Side Purple Radial Halftone Dot Mesh */}
+      <div className="rb-hero-dots-bg" aria-hidden="true" />
+      <div className="rb-hero-glow-bg" aria-hidden="true" />
 
-          {/* Central Rounded Search Capsule (PharmEasy Signature Search) */}
-          <form className="pe-search-form" onSubmit={handleSearchSubmit}>
-            <div className="pe-search-capsule">
-              <svg className="pe-search-icon" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
-                <circle cx="11" cy="11" r="8" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-              <input
-                type="text"
-                className="pe-search-input"
-                placeholder="Search for Tests/Packages/Labs, Hardware Tags, Projects..."
-                value={searchKeyword}
-                onChange={(e) => setSearchKeyword(e.target.value)}
-                aria-label="Search institutional repository"
-              />
-              <button type="submit" className="pe-btn-search">
-                Search
-              </button>
-            </div>
-          </form>
+      <div className="container-page rb-hero-inner">
+        {/* Top Hero Copy Block */}
+        <div className="rb-hero-copy-block">
+          <Link to="/verify/demo-tag" className="rb-hero-pill">
+            <span className="rb-hero-pill-badge">New</span>
+            <span>QR Registry &amp; Lab Verification →</span>
+          </Link>
 
-          {/* 4 Quick Action Cards Row (Exact PharmEasy 4-Card Navigation) */}
-          <div className="pe-quick-cards-grid" role="navigation" aria-label="Quick Category Access">
-            {/* Card 1: All Tests -> All Projects */}
-            <button
-              type="button"
-              className="pe-quick-card"
-              onClick={() => handleQuickFilter('All')}
-              title="Explore all department projects"
-            >
-              <div className="pe-card-icon-box pe-icon-teal">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <path d="M10 2v7.31L4.14 19.34A2 2 0 0 0 5.86 22h12.28a2 2 0 0 0 1.72-2.66L14 9.31V2" />
-                  <path d="M8.5 2h7" />
-                  <path d="M7 16h10" />
-                </svg>
-              </div>
-              <span className="pe-quick-card-text">All Projects</span>
-            </button>
+          <h1 id="pe-hero-heading" className="pe-hero-main-title">
+            Impactful Labs. Verified{' '}
+            <span className="rb-hero-gradient-word">forever</span>.
+          </h1>
 
-            {/* Card 2: Fever Package -> IoT & Embedded Package */}
-            <button
-              type="button"
-              className="pe-quick-card"
-              onClick={() => handleQuickFilter('Embedded')}
-              title="Filter by IoT and Embedded packages"
-            >
-              <div className="pe-card-icon-box pe-icon-purple">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <rect x="4" y="4" width="16" height="16" rx="2" />
-                  <rect x="9" y="9" width="6" height="6" />
-                  <line x1="9" y1="1" x2="9" y2="4" />
-                  <line x1="15" y1="1" x2="15" y2="4" />
-                  <line x1="9" y1="20" x2="9" y2="23" />
-                  <line x1="15" y1="20" x2="15" y2="23" />
-                  <line x1="20" y1="9" x2="23" y2="9" />
-                  <line x1="20" y1="14" x2="23" y2="14" />
-                  <line x1="1" y1="9" x2="4" y2="9" />
-                  <line x1="1" y1="14" x2="4" y2="14" />
-                </svg>
-              </div>
-              <span className="pe-quick-card-text">IoT &amp; Embedded</span>
-            </button>
+          <p className="pe-hero-sub-title">
+            Peer-reviewed hardware prototypes, verified schematics, and instant QR-authenticated
+            archives, crafted for engineering students and faculty evaluators.
+          </p>
 
-            {/* Card 3: Order on Call -> Verify Physical Tag */}
-            <Link
-              to="/verify/demo-tag"
-              className="pe-quick-card"
-              title="Verify physical workbench QR / NFC tag"
-            >
-              <div className="pe-card-icon-box pe-icon-blue">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <rect x="3" y="3" width="7" height="7" />
-                  <rect x="14" y="3" width="7" height="7" />
-                  <rect x="3" y="14" width="7" height="7" />
-                  <path d="M14 14h3v3h-3zM17 17h4v4h-4zM14 20h3v1h-3z" />
-                </svg>
-              </div>
-              <span className="pe-quick-card-text">Verify Tag</span>
+          <div className="rb-hero-actions-row">
+            <Link to="/submit-project" className="rb-hero-btn-primary">
+              Submit Project
             </Link>
-
-            {/* Card 4: Scan Prescription -> Submit Thesis Project */}
-            <Link
-              to="/submit-project"
-              className="pe-quick-card"
-              title="Submit thesis schematics and prototype"
-            >
-              <div className="pe-card-icon-box pe-icon-amber">
-                <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2">
-                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-                  <polyline points="14 2 14 8 20 8" />
-                  <line x1="12" y1="18" x2="12" y2="12" />
-                  <line x1="9" y1="15" x2="15" y2="15" />
-                </svg>
-              </div>
-              <span className="pe-quick-card-text">Submit Project</span>
-            </Link>
+            <a href="#projects" className="rb-hero-btn-secondary">
+              <span>Browse Everything</span>
+              <span aria-hidden="true">→</span>
+            </a>
+            <span className="rb-trust-tag">
+              Trusted by 120+ lab prototypes
+            </span>
           </div>
         </div>
-      </div>
 
-      {/* =========================================================================
-          "Book Lab Test Online with PharmEasy" 3 Promotional Showcase Banners
-          ========================================================================= */}
-      <div className="pe-banners-wrapper">
-        <div className="container-page">
-          <h2 className="pe-section-title">
-            Book Lab Test Online with SMART LAB
-          </h2>
+        {/* Bottom Elevated Browser Frame with Interactive 3D Curved Card Arc */}
+        <div className="rb-browser-frame" role="region" aria-label="Interactive 3D Lab Repository Preview">
+          {/* Browser Chrome Header */}
+          <div className="rb-browser-topbar">
+            <div className="rb-browser-dots" aria-hidden="true">
+              <span className="rb-browser-dot" />
+              <span className="rb-browser-dot" />
+              <span className="rb-browser-dot" />
+            </div>
+            <div className="rb-browser-url">
+              <svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
+                <path d="M7 11V7a5 5 0 0 1 10 0v4" />
+              </svg>
+              <span>ec-lab-pydz.vercel.app</span>
+            </div>
+            <div className="rb-browser-spacer" aria-hidden="true" />
+          </div>
 
-          <div className="pe-banners-grid">
-            {/* Banner 1: Teal Photo Card (Lab Test Examination Style) */}
-            <div className="pe-banner-card pe-banner-teal">
-              <div className="pe-banner-content">
-                <span className="pe-banner-badge">LAB TEST</span>
-                <h3 className="pe-banner-heading">
-                  Student Thesis Prototypes &amp; BOMs
-                </h3>
-                <p className="pe-banner-desc">
-                  Explore verified undergraduate &amp; postgraduate engineering prototypes with KiCad/Altium fabrication archives.
-                </p>
-                <a href="#projects" className="pe-btn-banner pe-btn-teal-light">
-                  BOOK NOW
-                </a>
-              </div>
-              <div className="pe-banner-art pe-art-lab" aria-hidden="true">
-                <div className="pe-art-circle">
-                  <svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="#10847e" strokeWidth="1.8">
-                    <path d="M10 2v7.31L4.14 19.34A2 2 0 0 0 5.86 22h12.28a2 2 0 0 0 1.72-2.66L14 9.31V2" />
-                    <line x1="8" y1="2" x2="16" y2="2" />
-                  </svg>
-                </div>
-              </div>
+          {/* Browser Inner Stage with Ambient Halftone Side Edges & 3D Curved Fan */}
+          <div className="rb-browser-stage">
+            <div className="rb-browser-side-dots left" aria-hidden="true" />
+            <div className="rb-browser-side-dots right" aria-hidden="true" />
+
+            <div className="rb-stage-header">
+              <h2 className="rb-stage-title">
+                Bring your hardware prototypes to life with instant QR verification.
+              </h2>
+              <p className="rb-stage-subtitle">
+                No manual paperwork required, just verified schematics and public audit records.
+              </p>
             </div>
 
-            {/* Banner 2: Festive Golden-Maroon Card (Buy 1 Get 1 Free Style) */}
-            <div className="pe-banner-card pe-banner-maroon">
-              <div className="pe-banner-content">
-                <span className="pe-pocket-tag">POCKET EASY+ DAYS</span>
-                <div className="pe-maroon-offer-text">
-                  Get rewarded for prioritizing academic excellence
-                </div>
-                <h3 className="pe-maroon-big-title">
-                  AICTE &amp; IEEE RECOGNIZED
-                </h3>
-                <div className="pe-maroon-sub">
-                  Free student submission with instant laser-etched QR badge
-                </div>
-                <Link to="/submit-project" className="pe-btn-banner pe-btn-gold">
-                  BOOK NOW
-                </Link>
+            {/* Search Capsule inside Showcase */}
+            <form className="pe-search-form" onSubmit={handleSearchSubmit}>
+              <div className="pe-search-capsule">
+                <svg className="pe-search-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" aria-hidden="true">
+                  <circle cx="11" cy="11" r="8" />
+                  <line x1="21" y1="21" x2="16.65" y2="16.65" />
+                </svg>
+                <input
+                  type="text"
+                  className="pe-search-input"
+                  placeholder="Search verified labs, QR tags, IoT nodes..."
+                  value={searchKeyword}
+                  onChange={(e) => setSearchKeyword(e.target.value)}
+                  aria-label="Search institutional repository"
+                />
+                <button type="submit" className="pe-btn-search">
+                  Search
+                </button>
               </div>
-              <div className="pe-banner-art pe-art-gold" aria-hidden="true">
-                <div className="pe-gold-coin">
-                  <svg width="44" height="44" viewBox="0 0 24 24" fill="#ffba00">
-                    <circle cx="12" cy="12" r="10" />
-                    <polygon points="12 6 15 11 20 11 16 15 18 20 12 17 6 20 8 15 4 11 9 11 12 6" fill="#7a1c28" />
-                  </svg>
-                </div>
-              </div>
-            </div>
+            </form>
 
-            {/* Banner 3: Deep Blue Card (Fasting Tootegi On Time! Style) */}
-            <div className="pe-banner-card pe-banner-navy">
-              <div className="pe-banner-content">
-                <h3 className="pe-navy-title">
-                  Verification Tootegi On Time!
-                </h3>
-                <p className="pe-navy-sub">
-                  With <strong>&lt;15ms On-Time</strong> Cryptographic Physical Tag Resolution Or <strong>FREE</strong> Access Test
-                </p>
-                <Link to="/verify/demo-tag" className="pe-btn-banner pe-btn-blue">
-                  Book Now
-                </Link>
-              </div>
-              <div className="pe-banner-art pe-art-radar" aria-hidden="true">
-                <div className="pe-radar-circle">
-                  <svg width="42" height="42" viewBox="0 0 24 24" fill="none" stroke="#38bdf8" strokeWidth="2">
-                    <path d="M12 2a10 10 0 1 0 10 10A10 10 0 0 0 12 2z" />
-                    <path d="M12 6a6 6 0 1 0 6 6 6 6 0 0 0-6-6z" />
-                    <circle cx="12" cy="12" r="2" />
-                  </svg>
-                </div>
+            {/* 3D Perspective Curved Arc of Cards */}
+            <div className="rb-3d-viewport">
+              <div className="rb-3d-arc-track">
+                {SHOWCASE_3D_CARDS.map((card) => (
+                  <Link
+                    key={card.title}
+                    to={card.to}
+                    className={`rb-3d-card ${card.posClass}`}
+                    title={`${card.title} — ${card.meta}`}
+                  >
+                    <div className="rb-3d-card-top">
+                      <span className="rb-3d-chip">{card.chip}</span>
+                      <span className="rb-3d-status-dot" aria-hidden="true" />
+                    </div>
+                    <div className="rb-3d-card-visual" aria-hidden="true">
+                      {card.icon}
+                    </div>
+                    <div>
+                      <div className="rb-3d-card-title">{card.title}</div>
+                      <div className="rb-3d-card-meta">{card.meta}</div>
+                    </div>
+                  </Link>
+                ))}
               </div>
             </div>
           </div>
