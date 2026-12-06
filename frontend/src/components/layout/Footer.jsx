@@ -25,7 +25,6 @@ export default function Footer() {
               <span className="pe-footer-logo-text">
                 SMART <span className="pe-footer-logo-accent">LAB</span>
               </span>
-              <span className="rb-pro-badge">Pro</span>
             </div>
             <p className="pe-footer-desc">
               Smart laboratory repository and physical hardware verification system using tamper-proof QR technology.
@@ -80,9 +79,9 @@ export default function Footer() {
               <Link to="/signup" className="pe-footer-link">
                 Register as Student
               </Link>
-              <a href="#pricing" className="pe-footer-link">
-                Faculty Licensing
-              </a>
+              <Link to="/verify/qr/SMARTLAB-QR-042" className="pe-footer-link">
+                Live QR Audit
+              </Link>
             </div>
           </div>
         </div>

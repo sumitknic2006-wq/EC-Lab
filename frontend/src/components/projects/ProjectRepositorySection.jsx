@@ -2,6 +2,7 @@ import { useState, useEffect, useId, useRef } from 'react';
 import { getProjects, API_BASE_URL } from '../../services/api';
 import { Link } from '../../routes/router';
 import { DEMO_PROJECTS } from '../../data/demoProjects';
+import ScrollUnfold from '../common/ScrollUnfold';
 
 const CATEGORIES = [
   'All Projects',
@@ -206,40 +207,28 @@ export default function ProjectRepositorySection() {
     <section id="projects" className="repository-section" aria-labelledby="repo-heading">
       <div className="container-page">
         {/* Section Header */}
-        <div className="section-header">
-          <div
-            style={{
-              fontSize: '0.82rem',
-              fontWeight: 700,
-              color: 'var(--accent-blue)',
-              letterSpacing: '0.04em',
-              marginBottom: '0.75rem',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '0.35rem',
-            }}
-          >
-            <span>•</span> Central Repository
+        <ScrollUnfold variant="section">
+          <div className="section-header">
+            <div
+              style={{
+                fontSize: '0.82rem',
+                fontWeight: 700,
+                color: 'var(--accent-blue)',
+                letterSpacing: '0.04em',
+                marginBottom: '0.75rem',
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: '0.35rem',
+              }}
+            >
+              <span>•</span> Repository
+            </div>
+            <h2 id="repo-heading" className="section-title">
+              Explore Verified <span className="gradient-text">Academic Research</span>
+            </h2>
           </div>
-          <h2 id="repo-heading" className="section-title">
-            Explore Verified <span className="gradient-text">Academic Research</span>
-          </h2>
-          <p className="section-description">
-            Approved electronics and communication engineering projects published in the laboratory repository.
-            Explore verified research, filter by technology domains, or inspect project technical summaries.
-          </p>
-        </div>
 
-        {/* Live Repository Status Banner */}
-        <div className="live-repo-banner" role="status">
-          <span className="live-repo-dot" aria-hidden="true" />
-          <span className="live-repo-text">
-            <strong>Live Central Repository:</strong> Connected to public API (<code>GET /api/v1/projects</code>).
-            Displaying only faculty-evaluated, approved laboratory projects.
-          </span>
-        </div>
-
-        {/* Search & Filter Toolbar */}
+          {/* Search & Filter Toolbar */}
         <div className="repo-toolbar">
           {/* Search Input Box */}
           <div className="search-box-wrapper">
@@ -402,13 +391,14 @@ export default function ProjectRepositorySection() {
         {!isLoading && !errorMessage && projects.length > 0 && (
           <>
             <div className="projects-grid">
-              {projects.map((project) => {
+              {projects.map((project, idx) => {
                 const projectId = project.id || project.slug || project.title;
                 const projectSlug = project.slug || '';
                 const tags = Array.isArray(project.tags) ? project.tags : [];
 
                 return (
-                  <article key={projectId} className="project-card">
+                  <ScrollUnfold key={projectId} variant="card" delay={Math.min(idx * 70, 280)}>
+                    <article className="project-card">
                     {/* Card Header */}
                     <div className="card-top-row">
                       <div className="card-badges-left">
@@ -475,6 +465,7 @@ export default function ProjectRepositorySection() {
                       )}
                     </div>
                   </article>
+                  </ScrollUnfold>
                 );
               })}
             </div>
@@ -513,6 +504,7 @@ export default function ProjectRepositorySection() {
             )}
           </>
         )}
+        </ScrollUnfold>
       </div>
     </section>
   );

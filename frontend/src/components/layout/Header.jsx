@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from '../../routes/router';
 import { useRouter } from '../../routes/useRouter';
 import { useAuth } from '../../context/useAuth';
@@ -15,6 +15,19 @@ export default function Header() {
   const [selectedCampus, setSelectedCampus] = useState('ECE Main Block • Lab 402');
   const [openMenu, setOpenMenu] = useState(null); // 'repository' | 'verification' | 'workspace' | null
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+  const [scrollProgress, setScrollProgress] = useState(0);
+
+  useEffect(() => {
+    const updateScroll = () => {
+      const scrollTop = window.scrollY || document.documentElement.scrollTop;
+      const docHeight = document.documentElement.scrollHeight - window.innerHeight;
+      const pct = docHeight > 0 ? Math.min(100, Math.max(0, (scrollTop / docHeight) * 100)) : 0;
+      setScrollProgress(pct);
+    };
+    window.addEventListener('scroll', updateScroll, { passive: true });
+    updateScroll();
+    return () => window.removeEventListener('scroll', updateScroll);
+  }, []);
 
   const handleLogout = async () => {
     await logout();
@@ -90,7 +103,6 @@ export default function Header() {
                 <span className="pe-brand-name">
                   SMART <span className="pe-brand-accent">LAB</span>
                 </span>
-                <span className="rb-pro-badge">Pro</span>
               </div>
             </Link>
           </div>
@@ -190,9 +202,9 @@ export default function Header() {
               )}
             </div>
 
-            <a href="/#pricing" className="rb-nav-link" onClick={closeAllMenus}>
-              Access &amp; Tiers
-            </a>
+            <Link to="/verify/demo-tag" className="rb-nav-link" onClick={closeAllMenus}>
+              QR Sandbox
+            </Link>
           </nav>
 
           {/* Right: Quick QR Icon, Auth, Primary Dark Pill CTA, and Mobile Hamburger */}
@@ -305,8 +317,8 @@ export default function Header() {
                 <a href="/#capabilities" className="pe-mobile-nav-item" onClick={closeAllMenus}>
                   <span>🛡️ Technical Capabilities</span>
                 </a>
-                <a href="/#pricing" className="pe-mobile-nav-item" onClick={closeAllMenus}>
-                  <span>🏛️ Access &amp; Tiers</span>
+                <a href="/#projects" className="pe-mobile-nav-item" onClick={closeAllMenus}>
+                  <span>📦 Hardware Projects</span>
                 </a>
               </div>
             </div>
@@ -358,6 +370,12 @@ export default function Header() {
           </div>
         </div>
       )}
+      <div className="rb-scroll-progress-track" aria-hidden="true">
+        <div
+          className="rb-scroll-progress-fill"
+          style={{ width: `${scrollProgress.toFixed(1)}%` }}
+        />
+      </div>
     </header>
   );
 }

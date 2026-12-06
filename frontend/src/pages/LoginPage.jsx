@@ -51,15 +51,16 @@ export default function LoginPage() {
   return (
     <div className="ms-auth-wrapper">
       <div className="ms-auth-card">
-        {/* Centered Microsoft-style Logo */}
+        {/* Centered Brand Logo matching Front Page */}
         <div className="ms-brand-header">
-          <img
-            src="/images/smart-lab-icon.png"
-            alt="SMART LAB"
-            className="ms-brand-logo"
-            width="36"
-            height="36"
-          />
+          <span className="rb-brand-mark" aria-hidden="true">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9">
+              <circle cx="12" cy="12" r="2.2" fill="currentColor" />
+              <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(30 12 12)" />
+              <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(-30 12 12)" />
+              <ellipse cx="12" cy="12" rx="9.5" ry="3.8" transform="rotate(90 12 12)" />
+            </svg>
+          </span>
           <span className="ms-brand-title">
             SMART <span className="ms-brand-accent">LAB</span>
           </span>

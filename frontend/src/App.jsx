@@ -5,8 +5,6 @@ import AppLayout from './components/layout/AppLayout';
 import HeroSection from './components/common/HeroSection';
 import TheWorkflowSection from './components/common/TheWorkflowSection';
 import PlatformCapabilitiesSection from './components/common/PlatformCapabilitiesSection';
-import PricingTiersSection from './components/common/PricingTiersSection';
-import TestimonialsSection from './components/common/TestimonialsSection';
 import ProjectRepositorySection from './components/projects/ProjectRepositorySection';
 import ProjectOverviewPage from './pages/ProjectOverviewPage';
 import ProjectVerificationPage from './pages/ProjectVerificationPage';
@@ -90,15 +88,13 @@ function AppContent() {
     return <ProjectOverviewPage slug={slug} />;
   }
 
-  // Home / landing page matching Outreach.ai layout
+  // Home / landing page
   if (currentPath === '/' || currentPath === '') {
     return (
       <>
         <HeroSection />
         <TheWorkflowSection />
         <PlatformCapabilitiesSection />
-        <PricingTiersSection />
-        <TestimonialsSection />
         <ProjectRepositorySection />
       </>
     );
