@@ -278,15 +278,9 @@ export const getAccessRequestQueue = async (req, res, next) => {
     if (req.user.role === 'admin') {
       // Global institutional oversight
     } else if (req.user.role === 'faculty') {
-      // Find projects supervised by this faculty
-      const facultyId = req.user._id;
-      const facultyNameRegex = new RegExp(`^${req.user.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-
+      // Find projects strictly supervised by this faculty member's verified ObjectId
       const supervisedProjects = await Project.find({
-        $or: [
-          { 'facultyGuides.faculty': facultyId },
-          { 'facultyGuides.name': facultyNameRegex },
-        ],
+        'facultyGuides.faculty': req.user._id,
       }).select('_id').lean();
 
       const supervisedProjectIds = supervisedProjects.map((p) => p._id);
@@ -692,16 +686,7 @@ export const downloadProjectPrivateFile = async (req, res, next) => {
       });
     }
 
-    // Locate the private file subdocument
-    const file = project.privateFiles?.id(req.params.fileId);
-    if (!file) {
-      return res.status(404).json({
-        status: 'fail',
-        message: 'Private document not found in this project',
-      });
-    }
-
-    // Strict Authorization Verification: Require DOWNLOAD_ALL
+    // Strict Authorization Verification: Require DOWNLOAD_ALL before resolving file subdocuments
     const authCheck = await checkProjectAccess(project, req.user, ACCESS_LEVELS.DOWNLOAD_ALL);
     if (!authCheck.isAuthorized) {
       if (authCheck.grantedLevel === ACCESS_LEVELS.VIEW_PRIVATE) {
@@ -716,6 +701,15 @@ export const downloadProjectPrivateFile = async (req, res, next) => {
         status: 'fail',
         message: 'Access denied: You do not have permission to download private files for this project',
         reason: authCheck.reason,
+      });
+    }
+
+    // Locate the private file subdocument only after authorization succeeds
+    const file = project.privateFiles?.id(req.params.fileId);
+    if (!file) {
+      return res.status(404).json({
+        status: 'fail',
+        message: 'Private document not found in this project',
       });
     }
 

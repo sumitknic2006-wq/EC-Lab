@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import { toPublicUserDTO } from '../utils/userDTO.js';
 import { generateCsrfToken } from '../middlewares/csrfMiddleware.js';
+import { getCookieOptions as getSharedCookieOptions } from '../utils/cookieOptions.js';
 
 const EMAIL_REGEX = /^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$/;
 const BCRYPT_ROUNDS = 12;
@@ -9,12 +10,7 @@ const BCRYPT_ROUNDS = 12;
 /**
  * Standard cookie configuration matching the session cookie options.
  */
-export const getCookieOptions = () => ({
-  path: '/',
-  httpOnly: true,
-  secure: process.env.NODE_ENV === 'production',
-  sameSite: process.env.COOKIE_SAMESITE || 'lax',
-});
+export const getCookieOptions = getSharedCookieOptions;
 
 /**
  * GET /api/v1/auth/csrf-token

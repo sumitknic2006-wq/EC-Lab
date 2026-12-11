@@ -83,6 +83,9 @@ export async function apiRequest(endpoint, options = {}) {
       },
     });
   } catch (fetchErr) {
+    if (fetchErr?.name === 'AbortError') {
+      throw fetchErr;
+    }
     const networkError = new Error('Unable to connect to SMART LAB server. Please check your network connection.');
     networkError.isNetworkError = true;
     networkError.originalError = fetchErr;
@@ -247,6 +250,118 @@ export function getMySubmissions(params = {}) {
   const endpoint = `/api/v1/projects/my-submissions${queryString ? `?${queryString}` : ''}`;
 
   return apiRequest(endpoint, { signal });
+}
+
+/**
+ * Retrieves verified active Faculty accounts for student project guide selection.
+ * Returns minimal directory fields (_id, name, facultyId, department, designation).
+ *
+ * @param {Object} [params]
+ * @param {number} [params.page] - Page number (1-based)
+ * @param {number} [params.limit] - Page size limit (up to 50)
+ * @param {string} [params.department] - Optional department filter
+ * @param {string} [params.search] - Optional search keyword (max 100 chars)
+ * @param {AbortSignal} [params.signal] - Optional fetch abort signal
+ * @returns {Promise<{ status: string, data: { faculty: Array, pagination: Object } }>}
+ */
+export function getFacultyDirectory(params = {}) {
+  const { page, limit, department, search, signal } = params;
+  const searchParams = new URLSearchParams();
+
+  if (page) searchParams.append('page', String(page));
+  if (limit) searchParams.append('limit', String(limit));
+  if (department && typeof department === 'string' && department.trim()) {
+    searchParams.append('department', department.trim());
+  }
+  if (search && typeof search === 'string' && search.trim()) {
+    searchParams.append('search', search.trim().slice(0, 100));
+  }
+
+  const queryString = searchParams.toString();
+  const endpoint = `/api/v1/faculty/directory${queryString ? `?${queryString}` : ''}`;
+
+  return apiRequest(endpoint, { signal });
+}
+
+/**
+ * Admin-only: Retrieves paginated active and inactive Faculty accounts with filtering.
+ *
+ * @param {Object} [params]
+ * @param {number} [params.page] - Page number (1-based)
+ * @param {number} [params.limit] - Page size limit (up to 50)
+ * @param {string} [params.status] - Filter status ('active' | 'inactive' | 'all')
+ * @param {string} [params.department] - Optional department filter
+ * @param {string} [params.search] - Optional search keyword (max 100 chars)
+ * @param {AbortSignal} [params.signal] - Optional fetch abort signal
+ * @returns {Promise<{ status: string, data: { faculty: Array, pagination: Object } }>}
+ */
+export function getAdminFacultyList(params = {}) {
+  const { page, limit, status, department, search, signal } = params;
+  const searchParams = new URLSearchParams();
+
+  if (page) searchParams.append('page', String(page));
+  if (limit) searchParams.append('limit', String(limit));
+  if (status && typeof status === 'string' && status.trim()) {
+    searchParams.append('status', status.trim().toLowerCase());
+  }
+  if (department && typeof department === 'string' && department.trim()) {
+    searchParams.append('department', department.trim().slice(0, 120));
+  }
+  if (search && typeof search === 'string' && search.trim()) {
+    searchParams.append('search', search.trim().slice(0, 100));
+  }
+
+  const queryString = searchParams.toString();
+  const endpoint = `/api/v1/admin/faculty${queryString ? `?${queryString}` : ''}`;
+
+  return apiRequest(endpoint, { signal });
+}
+
+/**
+ * Admin-only: Provisions a new institutional Faculty account.
+ * Automatically attaches in-memory CSRF token via apiRequest.
+ *
+ * @param {Object} payload - { name, email, facultyId, department, designation, password }
+ * @returns {Promise<{ status: string, message: string, data: { faculty: Object } }>}
+ */
+export function createAdminFaculty(payload) {
+  if (!payload || typeof payload !== 'object') {
+    const error = new Error('Faculty account details are required');
+    error.status = 400;
+    return Promise.reject(error);
+  }
+
+  return apiRequest('/api/v1/admin/faculty', {
+    method: 'POST',
+    body: JSON.stringify(payload),
+  });
+}
+
+/**
+ * Admin-only: Updates Faculty profile details or activation status (isActive).
+ * Automatically attaches in-memory CSRF token via apiRequest.
+ *
+ * @param {string} facultyId - Target Faculty MongoDB ObjectId
+ * @param {Object} payload - Allowed subset: { name, facultyId, department, designation, isActive }
+ * @returns {Promise<{ status: string, message: string, data: { faculty: Object } }>}
+ */
+export function updateAdminFaculty(facultyId, payload) {
+  if (!facultyId || typeof facultyId !== 'string' || !facultyId.trim()) {
+    const error = new Error('Valid Faculty ID is required');
+    error.status = 400;
+    return Promise.reject(error);
+  }
+  if (!payload || typeof payload !== 'object') {
+    const error = new Error('Update payload is required');
+    error.status = 400;
+    return Promise.reject(error);
+  }
+
+  const encodedId = encodeURIComponent(facultyId.trim());
+  return apiRequest(`/api/v1/admin/faculty/${encodedId}`, {
+    method: 'PATCH',
+    body: JSON.stringify(payload),
+  });
 }
 
 /**
@@ -592,6 +707,10 @@ export default {
   getProjectBySlug,
   submitProject,
   getMySubmissions,
+  getFacultyDirectory,
+  getAdminFacultyList,
+  createAdminFaculty,
+  updateAdminFaculty,
   getReviewQueue,
   reviewProject,
   getProjectAccessStatus,

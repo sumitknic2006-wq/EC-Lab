@@ -31,6 +31,14 @@ const FILE_TYPE_LABELS = {
   other: 'Project Document',
 };
 
+const ACCESS_REASON_LABELS = {
+  owner: 'Project Owner Inherent Access',
+  team_member: 'Team Contributor Inherent Access',
+  faculty_guide: 'Assigned Faculty Guide Access',
+  admin: 'Institutional Administrator Access',
+  approved_grant: 'Approved Access Grant',
+};
+
 export default function PrivateDocumentsSection({ projectId }) {
   const { isAuthenticated, loading: authLoading } = useAuth();
 
@@ -318,15 +326,7 @@ export default function PrivateDocumentsSection({ projectId }) {
             <div className="access-info-badge">
               <span className="badge-dot" style={{ backgroundColor: '#10b981' }} />
               <span>
-                {access.reason === 'inherent_owner'
-                  ? 'Project Owner Inherent Access'
-                  : access.reason === 'inherent_team'
-                  ? 'Team Contributor Inherent Access'
-                  : access.reason === 'inherent_faculty_guide'
-                  ? 'Assigned Faculty Guide Access'
-                  : access.reason === 'institutional_admin'
-                  ? 'Institutional Administrator Access'
-                  : 'Approved Access Grant'}
+                {ACCESS_REASON_LABELS[access.reason] || 'Authorized Access'}
               </span>
             </div>
 
@@ -477,7 +477,9 @@ export default function PrivateDocumentsSection({ projectId }) {
               <div className="access-card-header">
                 <span className="status-badge-pending">⏳ Access Request Under Evaluation</span>
                 <span className="status-date">
-                  Submitted {new Date(access.activeRequest.requestedAt).toLocaleDateString()}
+                  {access.activeRequest.createdAt
+                    ? `Submitted ${new Date(access.activeRequest.createdAt).toLocaleDateString()}`
+                    : 'Submitted Recently'}
                 </span>
               </div>
               <p className="access-card-body">

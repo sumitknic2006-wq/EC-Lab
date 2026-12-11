@@ -6,7 +6,7 @@
  * 2. testPhase7D2DPrintableBadge.js
  * 3. testPhase7D2DStudentDashboardQR.js
  * 4. npm run lint --prefix frontend
- * 5. npm run build --prefix frontend
+ * 5. npm run build --prefix frontend -- --mode test
  *
  * Safety Guarantees:
  * - Hardcoded, immutable allowlist of exactly 3 approved SAFE tests.
@@ -195,7 +195,10 @@ function main() {
   const lintOutcome = runNpmCommand(['run', 'lint', '--prefix', 'frontend'], 'Frontend Lint (eslint .)');
   results.push(lintOutcome);
 
-  const buildOutcome = runNpmCommand(['run', 'build', '--prefix', 'frontend'], 'Frontend Build (vite build)');
+  const buildOutcome = runNpmCommand(
+    ['run', 'build', '--prefix', 'frontend', '--', '--mode', 'test'],
+    'Frontend Build (vite build --mode test)'
+  );
   results.push(buildOutcome);
 
   // Step 4: Summary Report

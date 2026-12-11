@@ -138,6 +138,18 @@ async function runTests() {
     });
     createdUserIds.push(studentB._id);
 
+    const verifiedFaculty = await User.create({
+      name: 'Prof. Guide One',
+      email: `faculty.submission.${Date.now()}@eclab.edu`,
+      passwordHash,
+      role: 'faculty',
+      facultyId: `FAC-SUB-${Date.now()}`,
+      designation: 'Associate Professor',
+      department: 'Electronics & Communication Engineering',
+      isActive: true,
+    });
+    createdUserIds.push(verifiedFaculty._id);
+
     console.log('✓ Created controlled temporary student test users\n');
 
     // -------------------------------------------------------------
@@ -284,7 +296,7 @@ async function runTests() {
         { name: 'Teammate Two', rollNumber: 'ROLL-SUB-003', contribution: 'Sensor Calibration' },
       ],
       facultyGuides: [
-        { name: 'Prof. Guide One', designation: 'Associate Professor', department: 'Electronics & Communication Engineering' },
+        { faculty: verifiedFaculty._id.toString() },
       ],
     };
 
@@ -331,6 +343,9 @@ async function runTests() {
       semester: 8,
       laboratory: 'Security Audit Lab',
       category: 'Other',
+      facultyGuides: [
+        { faculty: verifiedFaculty._id.toString() },
+      ],
       // Attacker injections
       status: 'approved',
       submittedBy: studentB._id.toString(),

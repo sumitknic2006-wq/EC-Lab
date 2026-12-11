@@ -16,6 +16,7 @@ import MySubmissionsPage from './pages/MySubmissionsPage';
 import ReviewDashboardPage from './pages/ReviewDashboardPage';
 import MyAccessRequestsPage from './pages/MyAccessRequestsPage';
 import AccessManagementPage from './pages/AccessManagementPage';
+import AdminFacultyPage from './pages/AdminFacultyPage';
 import NotFoundPage from './pages/NotFoundPage';
 
 /**
@@ -62,6 +63,11 @@ function AppContent() {
   // Faculty and administrator access requests review queue
   if (currentPath === '/access-requests' || currentPath === '/access-requests/') {
     return <AccessManagementPage />;
+  }
+
+  // Administrator Faculty Management portal
+  if (currentPath === '/admin/faculty' || currentPath === '/admin/faculty/') {
+    return <AdminFacultyPage />;
   }
 
   // Authenticated student profile view

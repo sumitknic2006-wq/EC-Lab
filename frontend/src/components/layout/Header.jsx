@@ -198,6 +198,12 @@ export default function Header() {
                     <div className="pe-menu-link-title">🔑 Private Access Requests</div>
                     <div className="pe-menu-link-desc">Track or review encrypted schematic access grants</div>
                   </Link>
+                  {isAuthenticated && user?.role === 'admin' && (
+                    <Link to="/admin/faculty" className="pe-dropdown-link" onClick={closeAllMenus}>
+                      <div className="pe-menu-link-title">🏛️ Faculty Management</div>
+                      <div className="pe-menu-link-desc">Provision, edit, and manage verified faculty accounts</div>
+                    </Link>
+                  )}
                 </div>
               )}
             </div>
@@ -347,6 +353,11 @@ export default function Header() {
                     >
                       <span>🔑 Access Requests</span>
                     </Link>
+                    {user.role === 'admin' && (
+                      <Link to="/admin/faculty" className="pe-mobile-nav-item" onClick={closeAllMenus}>
+                        <span>🏛️ Faculty Management</span>
+                      </Link>
+                    )}
                     <button
                       type="button"
                       className="pe-mobile-logout-btn"

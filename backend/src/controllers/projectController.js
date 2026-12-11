@@ -1,6 +1,7 @@
 import crypto from 'crypto';
 import mongoose from 'mongoose';
 import Project from '../models/Project.js';
+import User from '../models/User.js';
 import {
   toPublicProjectDTO,
   toPublicProjectListDTO,
@@ -359,25 +360,85 @@ export const submitProject = async (req, res, next) => {
       }
     }
 
-    // 13. Faculty Guides
-    let sanitizedFacultyGuides = [];
-    if (Array.isArray(facultyGuides)) {
-      for (const guide of facultyGuides.slice(0, 5)) {
-        if (!guide || typeof guide !== 'object') continue;
-        if (!guide.name || typeof guide.name !== 'string' || !guide.name.trim()) {
-          return res.status(400).json({
-            status: 'fail',
-            message: 'Each faculty guide must specify a valid name',
-          });
-        }
-        sanitizedFacultyGuides.push({
-          faculty: (guide.faculty && mongoose.isValidObjectId(guide.faculty)) ? guide.faculty : null,
-          name: guide.name.trim().slice(0, 100),
-          designation: typeof guide.designation === 'string' ? guide.designation.trim().slice(0, 100) : null,
-          department: typeof guide.department === 'string' ? guide.department.trim().slice(0, 100) : 'Electronics & Communication Engineering',
+    // 13. Faculty Guides (Strictly 1-5 verified, active role: 'faculty' User ObjectIds)
+    if (!Array.isArray(facultyGuides) || facultyGuides.length < 1 || facultyGuides.length > 5) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'Between 1 and 5 verified faculty guides are required',
+      });
+    }
+
+    const requestedFacultyIds = [];
+    const seenFacultyIds = new Set();
+
+    for (const guide of facultyGuides) {
+      if (!guide || typeof guide !== 'object') {
+        return res.status(400).json({
+          status: 'fail',
+          message: 'Each faculty guide entry must be an object containing a valid faculty ID',
         });
       }
+
+      const rawFacultyId = guide.faculty;
+      const cleanFacultyId =
+        typeof rawFacultyId === 'string'
+          ? rawFacultyId.trim()
+          : rawFacultyId instanceof mongoose.Types.ObjectId
+          ? String(rawFacultyId)
+          : '';
+
+      if (!/^[a-fA-F0-9]{24}$/.test(cleanFacultyId) || !mongoose.isValidObjectId(cleanFacultyId)) {
+        return res.status(400).json({
+          status: 'fail',
+          message: 'Each faculty guide must reference a valid Faculty User ObjectId',
+        });
+      }
+
+      if (seenFacultyIds.has(cleanFacultyId)) {
+        return res.status(400).json({
+          status: 'fail',
+          message: 'Duplicate faculty guide assignments are not permitted',
+        });
+      }
+
+      if (cleanFacultyId === String(req.user._id)) {
+        return res.status(400).json({
+          status: 'fail',
+          message: 'Submitting users cannot assign themselves as a faculty guide',
+        });
+      }
+
+      seenFacultyIds.add(cleanFacultyId);
+      requestedFacultyIds.push(cleanFacultyId);
     }
+
+    const verifiedFacultyUsers = await User.find({
+      _id: { $in: requestedFacultyIds },
+      role: 'faculty',
+      isActive: true,
+    })
+      .select('_id name department designation')
+      .lean();
+
+    if (verifiedFacultyUsers.length !== requestedFacultyIds.length) {
+      return res.status(400).json({
+        status: 'fail',
+        message: 'All assigned faculty guides must reference active, verified Faculty accounts',
+      });
+    }
+
+    const facultyById = new Map(verifiedFacultyUsers.map((u) => [String(u._id), u]));
+
+    // Derive guide identity exclusively from verified User documents (ignore client strings)
+    const sanitizedFacultyGuides = requestedFacultyIds.map((facId) => {
+      const facUser = facultyById.get(facId);
+      return {
+        faculty: facUser._id,
+        name: facUser.name,
+        designation: facUser.designation || null,
+        department: facUser.department || 'Electronics & Communication Engineering',
+      };
+    });
 
     // 14. Generate unique slug with collision avoidance
     const baseSlug = generateSafeSlug(title);
@@ -512,15 +573,8 @@ export const getReviewQueue = async (req, res, next) => {
     if (req.user.role === 'admin') {
       // Admins enjoy global institutional queue oversight
     } else if (req.user.role === 'faculty') {
-      // Faculty can only view submissions where they are assigned as guide
-      const facultyId = req.user._id;
-      const facultyNameRegex = new RegExp(`^${req.user.name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`, 'i');
-      filterConditions.push({
-        $or: [
-          { 'facultyGuides.faculty': facultyId },
-          { 'facultyGuides.name': facultyNameRegex },
-        ],
-      });
+      // Faculty can only view submissions where they are strictly assigned by verified ObjectId
+      filterConditions.push({ 'facultyGuides.faculty': req.user._id });
     } else {
       return res.status(403).json({
         status: 'fail',
@@ -637,19 +691,12 @@ export const reviewProject = async (req, res, next) => {
       // Global administrator review authority
     } else if (req.user.role === 'faculty') {
       const facultyId = String(req.user._id);
-      const facultyName = req.user.name ? req.user.name.trim().toLowerCase() : '';
 
       const isAssignedGuide =
         Array.isArray(project.facultyGuides) &&
         project.facultyGuides.some((guide) => {
           const guideFacultyId = guide.faculty ? String(guide.faculty._id || guide.faculty) : null;
-          if (guideFacultyId && guideFacultyId === facultyId) {
-            return true;
-          }
-          if (guide.name && guide.name.trim().toLowerCase() === facultyName) {
-            return true;
-          }
-          return false;
+          return Boolean(guideFacultyId && guideFacultyId === facultyId);
         });
 
       if (!isAssignedGuide) {

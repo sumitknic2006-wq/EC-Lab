@@ -437,7 +437,14 @@ export default function AccessManagementPage() {
                 {/* Footer & Actions */}
                 <div className="queue-card-footer">
                   <div className="queue-card-timestamp">
-                    Submitted: {new Date(req.requestedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                    Submitted:{' '}
+                    {req.createdAt
+                      ? new Date(req.createdAt).toLocaleDateString('en-US', {
+                          year: 'numeric',
+                          month: 'short',
+                          day: 'numeric',
+                        })
+                      : 'Recent'}
                     {req.decidedAt && (
                       <span> • Decided: {new Date(req.decidedAt).toLocaleDateString()}</span>
                     )}

@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
 import { useAuth } from '../context/useAuth';
-import { submitProject } from '../services/api';
+import { getFacultyDirectory, submitProject } from '../services/api';
 
 /**
  * Allowed project categories matching backend schema enum
@@ -111,19 +111,91 @@ function SubmitProjectForm({ user }) {
     },
   ]);
 
-  const [facultyGuides, setFacultyGuides] = useState([
-    {
-      name: '',
-      designation: 'Associate Professor',
-      department: user?.department || 'Electronics & Communication Engineering',
-    },
-  ]);
+  const [facultyGuides, setFacultyGuides] = useState([{ faculty: '' }]);
+  const [facultyDirectory, setFacultyDirectory] = useState([]);
+  const [directoryLoading, setDirectoryLoading] = useState(true);
+  const [directoryError, setDirectoryError] = useState('');
+  const [directoryTruncated, setDirectoryTruncated] = useState(false);
+  const [directoryReloadTick, setDirectoryReloadTick] = useState(0);
 
   const [errors, setErrors] = useState({});
   const [apiError, setApiError] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [submitSuccess, setSubmitSuccess] = useState(false);
   const [submittedProject, setSubmittedProject] = useState(null);
+
+  useEffect(() => {
+    let isCancelled = false;
+    const controller = new AbortController();
+
+    async function loadVerifiedFacultyDirectory() {
+      setDirectoryLoading(true);
+      setDirectoryError('');
+      setDirectoryTruncated(false);
+
+      try {
+        const collected = [];
+        const seenIds = new Set();
+        let page = 1;
+        let hasNextPage = true;
+        const maxPages = 50;
+
+        while (hasNextPage && page <= maxPages) {
+          const response = await getFacultyDirectory({
+            page,
+            limit: 50,
+            signal: controller.signal,
+          });
+          const pageItems = Array.isArray(response?.data?.faculty)
+            ? response.data.faculty
+            : [];
+
+          for (const item of pageItems) {
+            if (item?._id && !seenIds.has(item._id)) {
+              seenIds.add(item._id);
+              collected.push(item);
+            }
+          }
+
+          hasNextPage = Boolean(response?.data?.pagination?.hasNextPage);
+          page += 1;
+        }
+
+        const hitPaginationCap = Boolean(hasNextPage);
+
+        if (!isCancelled) {
+          setFacultyDirectory(collected);
+          setDirectoryTruncated(hitPaginationCap);
+        }
+      } catch (err) {
+        if (err?.name === 'AbortError' || isCancelled) return;
+        setFacultyDirectory([]);
+        setDirectoryError(
+          err?.message || 'Unable to load the verified faculty directory. Please retry.'
+        );
+      } finally {
+        if (!isCancelled) {
+          setDirectoryLoading(false);
+        }
+      }
+    }
+
+    loadVerifiedFacultyDirectory();
+
+    return () => {
+      isCancelled = true;
+      controller.abort();
+    };
+  }, [directoryReloadTick]);
+
+  const facultyById = useMemo(
+    () => new Map(facultyDirectory.map((member) => [member._id, member])),
+    [facultyDirectory]
+  );
+
+  const handleRetryDirectory = () => {
+    setDirectoryReloadTick((prev) => prev + 1);
+  };
 
   // --- Handlers ---
   const handleInputChange = (field, value) => {
@@ -192,38 +264,59 @@ function SubmitProjectForm({ user }) {
     }
   };
 
-  // Faculty Guide Management (Max 5)
+  // Faculty Guide Management (1-5 verified faculty members)
+  const maxSelectableGuides =
+    facultyDirectory.length > 0 ? Math.min(5, facultyDirectory.length) : 5;
+
   const handleAddGuide = () => {
-    if (facultyGuides.length >= 5) return;
-    setFacultyGuides((prev) => [
-      ...prev,
-      {
-        name: '',
-        designation: 'Associate Professor',
-        department: user?.department || 'Electronics & Communication Engineering',
-      },
-    ]);
+    if (facultyGuides.length >= maxSelectableGuides) return;
+    setFacultyGuides((prev) => [...prev, { faculty: '' }]);
   };
 
   const handleRemoveGuide = (idx) => {
     if (facultyGuides.length <= 1) return;
     setFacultyGuides((prev) => prev.filter((_, i) => i !== idx));
-  };
-
-  const handleGuideChange = (idx, field, value) => {
-    setFacultyGuides((prev) => {
-      const next = [...prev];
-      next[idx] = { ...next[idx], [field]: value };
+    setErrors((prev) => {
+      const next = {};
+      Object.entries(prev).forEach(([key, value]) => {
+        if (key === 'facultyGuides') {
+          return;
+        }
+        const match = /^guide_(\d+)_(.+)$/.exec(key);
+        if (!match) {
+          next[key] = value;
+          return;
+        }
+        const guideIndex = Number(match[1]);
+        const field = match[2];
+        if (guideIndex < idx) {
+          next[key] = value;
+        } else if (guideIndex > idx) {
+          next[`guide_${guideIndex - 1}_${field}`] = value;
+        }
+      });
       return next;
     });
-    const errorKey = `guide_${idx}_${field}`;
-    if (errors[errorKey]) {
-      setErrors((prev) => {
-        const next = { ...prev };
-        delete next[errorKey];
-        return next;
-      });
-    }
+  };
+
+  const handleGuideChange = (idx, facultyId) => {
+    const isDuplicate =
+      Boolean(facultyId) &&
+      facultyGuides.some((guide, i) => i !== idx && guide.faculty === facultyId);
+    if (isDuplicate) return;
+
+    setFacultyGuides((prev) => {
+      const next = [...prev];
+      next[idx] = { faculty: facultyId };
+      return next;
+    });
+
+    setErrors((prev) => {
+      const next = { ...prev };
+      delete next[`guide_${idx}_faculty`];
+      delete next.facultyGuides;
+      return next;
+    });
   };
 
   // Client-Side Validation
@@ -301,13 +394,27 @@ function SubmitProjectForm({ user }) {
       });
     }
 
-    // Faculty guides validation
-    if (!facultyGuides || facultyGuides.length === 0) {
-      newErrors.facultyGuides = 'At least one faculty guide is required.';
+    // Faculty guides validation (1-5 distinct active verified faculty IDs)
+    if (directoryLoading) {
+      newErrors.facultyGuides = 'Verified faculty directory is still loading. Please wait.';
+    } else if (directoryError) {
+      newErrors.facultyGuides = 'Verified faculty directory failed to load. Please retry.';
+    } else if (facultyDirectory.length === 0) {
+      newErrors.facultyGuides = 'No active verified faculty members are available for selection.';
+    } else if (!facultyGuides || facultyGuides.length === 0 || facultyGuides.length > 5) {
+      newErrors.facultyGuides = 'Select between 1 and 5 verified faculty guides.';
     } else {
+      const selectedIds = new Set();
       facultyGuides.forEach((guide, i) => {
-        if (!guide.name || !guide.name.trim()) {
-          newErrors[`guide_${i}_name`] = 'Faculty guide name is required.';
+        const facultyId = guide?.faculty?.trim() || '';
+        if (!facultyId) {
+          newErrors[`guide_${i}_faculty`] = 'Please select a verified faculty guide.';
+        } else if (!/^[a-f\d]{24}$/i.test(facultyId) || !facultyById.has(facultyId)) {
+          newErrors[`guide_${i}_faculty`] = 'Selected faculty guide is not an active verified member.';
+        } else if (selectedIds.has(facultyId)) {
+          newErrors[`guide_${i}_faculty`] = 'Duplicate faculty guide selected. Choose a different member.';
+        } else {
+          selectedIds.add(facultyId);
         }
       });
     }
@@ -353,9 +460,7 @@ function SubmitProjectForm({ user }) {
         contribution: m.contribution?.trim() || null,
       })),
       facultyGuides: facultyGuides.map((g) => ({
-        name: g.name.trim(),
-        designation: g.designation?.trim() || null,
-        department: g.department?.trim() || 'Electronics & Communication Engineering',
+        faculty: g.faculty,
       })),
     };
 
@@ -769,82 +874,158 @@ function SubmitProjectForm({ user }) {
               <div className="submit-step-badge">5</div>
               <div>
                 <h2 className="submit-section-title">Faculty Guides & Supervisors ({facultyGuides.length}/5)</h2>
-                <p className="submit-section-desc">Designated faculty members who supervise and review this submission.</p>
+                <p className="submit-section-desc">Select 1 to 5 verified active faculty members who supervise and review this submission.</p>
               </div>
             </div>
 
-            {errors.facultyGuides && <div className="form-field-error" style={{ marginBottom: '1rem' }}>{errors.facultyGuides}</div>}
+            {errors.facultyGuides && (
+              <div className="form-field-error" style={{ marginBottom: '1rem' }}>
+                {errors.facultyGuides}
+              </div>
+            )}
 
-            <div className="repeater-list">
-              {facultyGuides.map((guide, idx) => (
-                <div key={idx} className="repeater-card">
-                  <div className="repeater-header">
-                    <span className="repeater-title">Faculty Guide #{idx + 1}</span>
-                    {facultyGuides.length > 1 && (
-                      <button
-                        type="button"
-                        className="btn-remove-item"
-                        onClick={() => handleRemoveGuide(idx)}
-                      >
-                        Remove
-                      </button>
-                    )}
+            {directoryLoading && (
+              <div className="auth-notice-box faculty-directory-loading" role="status" aria-live="polite">
+                <span className="submit-spinner faculty-directory-spinner" aria-hidden="true" />
+                <span>Loading verified faculty directory...</span>
+              </div>
+            )}
+
+            {!directoryLoading && directoryError && (
+              <div className="auth-alert auth-alert-error faculty-directory-alert" role="alert">
+                <span>{directoryError}</span>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  onClick={handleRetryDirectory}
+                  style={{ flexShrink: 0 }}
+                >
+                  Retry
+                </button>
+              </div>
+            )}
+
+            {!directoryLoading && !directoryError && facultyDirectory.length === 0 && (
+              <div className="auth-notice-box" role="status">
+                <span>
+                  No active verified faculty members are currently available in the directory. Please contact an administrator before submitting.
+                </span>
+              </div>
+            )}
+
+            {!directoryLoading && !directoryError && facultyDirectory.length > 0 && (
+              <>
+                {directoryTruncated && (
+                  <div className="auth-alert faculty-directory-warning" role="alert">
+                    <span>
+                      <strong>Incomplete Directory Warning:</strong> Displaying the first{' '}
+                      {facultyDirectory.length.toLocaleString()} active faculty members (pagination
+                      safety limit reached; additional records remain on the server). If your faculty
+                      guide is missing, please contact an administrator.
+                    </span>
                   </div>
+                )}
 
-                  <div className="submit-grid-3">
-                    <div className="form-group">
-                      <label className="form-label">Faculty Name *</label>
-                      <input
-                        type="text"
-                        className={`form-input ${errors[`guide_${idx}_name`] ? 'form-input-error' : ''}`}
-                        placeholder="Prof. / Dr. Name"
-                        value={guide.name}
-                        onChange={(e) => handleGuideChange(idx, 'name', e.target.value)}
-                        maxLength={100}
-                        required
-                      />
-                      {errors[`guide_${idx}_name`] && (
-                        <div className="form-field-error">{errors[`guide_${idx}_name`]}</div>
-                      )}
-                    </div>
+                <div className="repeater-list">
+                  {facultyGuides.map((guide, idx) => {
+                    const selectedFaculty = guide.faculty ? facultyById.get(guide.faculty) : null;
+                    const selectedElsewhere = new Set(
+                      facultyGuides
+                        .filter((_, i) => i !== idx)
+                        .map((item) => item.faculty)
+                        .filter(Boolean)
+                    );
 
-                    <div className="form-group">
-                      <label className="form-label">Academic Designation</label>
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="e.g. Associate Professor"
-                        value={guide.designation}
-                        onChange={(e) => handleGuideChange(idx, 'designation', e.target.value)}
-                        maxLength={100}
-                      />
-                    </div>
+                    return (
+                      <div key={idx} className="repeater-card">
+                        <div className="repeater-header">
+                          <span className="repeater-title">Faculty Guide #{idx + 1}</span>
+                          {facultyGuides.length > 1 && (
+                            <button
+                              type="button"
+                              className="btn-remove-item"
+                              onClick={() => handleRemoveGuide(idx)}
+                            >
+                              Remove
+                            </button>
+                          )}
+                        </div>
 
-                    <div className="form-group">
-                      <label className="form-label">Department</label>
-                      <input
-                        type="text"
-                        className="form-input"
-                        placeholder="Electronics & Communication"
-                        value={guide.department}
-                        onChange={(e) => handleGuideChange(idx, 'department', e.target.value)}
-                        maxLength={100}
-                      />
-                    </div>
-                  </div>
+                        <div className="form-group" style={{ marginBottom: selectedFaculty ? '1rem' : 0 }}>
+                          <label className="form-label" htmlFor={`faculty-guide-select-${idx}`}>
+                            Verified Faculty Member *
+                          </label>
+                          <select
+                            id={`faculty-guide-select-${idx}`}
+                            className={`form-input form-select ${errors[`guide_${idx}_faculty`] ? 'form-input-error' : ''}`}
+                            value={guide.faculty}
+                            onChange={(e) => handleGuideChange(idx, e.target.value)}
+                            required
+                          >
+                            <option value="">Select verified faculty member...</option>
+                            {facultyDirectory.map((member) => {
+                              const alreadyPicked = selectedElsewhere.has(member._id);
+                              const labelParts = [
+                                member.name,
+                                member.facultyId ? `(${member.facultyId})` : '',
+                                member.designation ? `— ${member.designation}` : '',
+                              ].filter(Boolean);
+
+                              return (
+                                <option
+                                  key={member._id}
+                                  value={member._id}
+                                  disabled={alreadyPicked}
+                                >
+                                  {labelParts.join(' ')}
+                                  {alreadyPicked ? ' [Already Selected]' : ''}
+                                </option>
+                              );
+                            })}
+                          </select>
+                          {errors[`guide_${idx}_faculty`] && (
+                            <div className="form-field-error">{errors[`guide_${idx}_faculty`]}</div>
+                          )}
+                        </div>
+
+                        {selectedFaculty && (
+                          <div className="submit-grid-3 faculty-verified-grid">
+                            <div className="profile-field-box">
+                              <span className="profile-field-label">Faculty ID</span>
+                              <span className="profile-field-value">
+                                {selectedFaculty.facultyId || 'Verified Faculty'}
+                              </span>
+                            </div>
+                            <div className="profile-field-box">
+                              <span className="profile-field-label">Academic Designation</span>
+                              <span className="profile-field-value">
+                                {selectedFaculty.designation || 'Faculty'}
+                              </span>
+                            </div>
+                            <div className="profile-field-box">
+                              <span className="profile-field-label">Department</span>
+                              <span className="profile-field-value">
+                                {selectedFaculty.department || 'Electronics & Communication Engineering'}
+                              </span>
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
-            </div>
 
-            {facultyGuides.length < 5 && (
-              <button
-                type="button"
-                className="btn-secondary"
-                onClick={handleAddGuide}
-                style={{ marginTop: '0.75rem', width: '100%', justifyContent: 'center' }}
-              >
-                + Add Another Faculty Guide
-              </button>
+                {facultyGuides.length < maxSelectableGuides && (
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleAddGuide}
+                    style={{ marginTop: '0.75rem', width: '100%', justifyContent: 'center' }}
+                  >
+                    + Add Another Faculty Guide
+                  </button>
+                )}
+              </>
             )}
           </div>
 
@@ -937,8 +1118,15 @@ function SubmitProjectForm({ user }) {
             <button
               type="submit"
               className="btn-primary"
-              disabled={isSubmitting}
-              style={{ padding: '0.85rem 2.25rem', fontSize: '1rem', opacity: isSubmitting ? 0.7 : 1 }}
+              disabled={isSubmitting || directoryLoading || Boolean(directoryError) || facultyDirectory.length === 0}
+              style={{
+                padding: '0.85rem 2.25rem',
+                fontSize: '1rem',
+                opacity:
+                  isSubmitting || directoryLoading || Boolean(directoryError) || facultyDirectory.length === 0
+                    ? 0.7
+                    : 1,
+              }}
             >
               {isSubmitting ? (
                 <>

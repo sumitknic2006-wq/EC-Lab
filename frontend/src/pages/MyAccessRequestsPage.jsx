@@ -340,7 +340,14 @@ export default function MyAccessRequestsPage() {
                 <div className="submission-card-footer">
                   <div className="submission-footer-meta">
                     <span className="footer-meta-item">
-                      Requested: {new Date(req.requestedAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+                      Requested:{' '}
+                      {req.createdAt
+                        ? new Date(req.createdAt).toLocaleDateString('en-US', {
+                            year: 'numeric',
+                            month: 'short',
+                            day: 'numeric',
+                          })
+                        : 'Recent'}
                     </span>
 
                     {req.decidedAt && (

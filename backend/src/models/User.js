@@ -40,6 +40,12 @@ const userSchema = new mongoose.Schema(
       trim: true,
       default: 'Electronics & Communication Engineering',
     },
+    designation: {
+      type: String,
+      trim: true,
+      maxlength: [100, 'Designation cannot exceed 100 characters'],
+      default: null,
+    },
     rollNumber: {
       type: String,
       trim: true,

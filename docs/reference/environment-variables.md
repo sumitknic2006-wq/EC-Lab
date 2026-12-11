@@ -8,31 +8,31 @@ This document provides a comprehensive technical reference for all configuration
 
 | Variable Name | Layer | Type | Default Value | Required in Prod? | Domain / Purpose |
 | :--- | :--- | :--- | :--- | :---: | :--- |
-| `PORT` | Backend | Integer | `5001` | No | HTTP port Express server listens on. |
-| `NODE_ENV` | Backend | String | `development` | Yes | Runtime environment (`development`, `production`, `test`). |
-| `CLIENT_URL` | Backend | String (CSV) | 4 localhost origins | Yes | Whitelisted frontend origins for CORS and credentials. |
-| `TRUST_PROXY` | Backend | String / Int | `0` | Conditional | Trust reverse proxy headers (`X-Forwarded-*`). Set to `1` behind ALB/Nginx. |
-| `MONGODB_URI` | Backend | URI String | *(None)* | **YES** | MongoDB connection string (Atlas or local replica set). |
-| `SESSION_SECRET` | Backend | String (32+ ch) | *(Dev default)* | **YES** | HMAC secret used to sign session cookies (`eclab.sid`). |
-| `COOKIE_SAMESITE` | Backend | String | `lax` | No | SameSite policy for session cookies (`lax`, `strict`, `none`). |
-| `AWS_REGION` | Backend | String | `ap-southeast-2` | No | AWS Region for AWS S3 and AWS KMS clients. |
-| `AWS_ACCESS_KEY_ID` | Backend | String | *(None)* | Conditional | AWS IAM access key ID for S3 and KMS clients. |
-| `AWS_SECRET_ACCESS_KEY` | Backend | String | *(None)* | Conditional | AWS IAM secret access key for S3 and KMS clients. |
-| `AWS_S3_BUCKET_NAME` | Backend | String | *(Empty string)* | **YES** | Private S3 bucket name for private project documents and attachments. |
-| `AWS_S3_MOCK` | Backend | Boolean String | `false` | No | Forces in-memory S3 storage simulation when set to `'true'`. |
-| `AWS_S3_PRESIGNED_EXPIRATION_SECONDS` | Backend | Integer | `300` | No | Expiry lifetime for presigned S3 URLs (clamped 1–300s). |
-| `QR_CANONICAL_HOST` | Backend | HTTPS URL | `CLIENT_URL` | **YES** | Canonical HTTPS origin embedded in printed QR verification URLs. |
-| `AWS_KMS_NFC_KEY_ID` | Backend | Key ID / ARN | *(None)* | Conditional | Primary AWS KMS CMK Key ID / ARN for NFC root key decryption. |
-| `AWS_KMS_NFC_KEY_ID_V1` | Backend | Key ID / ARN | *(None)* | No | Version 1 AWS KMS CMK Key ID / ARN (key rotation). |
-| `AWS_KMS_NFC_MASTER_CIPHERTEXT` | Backend | Base64 String | *(None)* | **YES** | Base64-encoded KMS ciphertext of the 16-byte master root key. |
-| `AWS_KMS_NFC_MASTER_CIPHERTEXT_V1` | Backend | Base64 String | *(None)* | No | Version 1 base64-encoded KMS ciphertext blob. |
-| `NFC_ACTIVE_KEY_VERSION` | Backend | Integer | `1` | No | Active key version identifier used for tag verification. |
-| `NFC_DEV_MASTER_KEY` | Backend | 32-char Hex | *(None)* | No | Development 16-byte master key override (service simulation). |
-| `NFC_DEV_MASTER_KEY_V1` | Backend | 32-char Hex | *(None)* | No | Version 1 development master key override. |
-| `NFC_REVOKED_KEY_VERSIONS` | Backend | CSV Integers | *(Empty)* | No | Comma-delimited list of revoked key versions (e.g. `2,3`). |
-| `AWS_KMS_NFC_SYSTEM_ID` | Backend | String | `ECLABNFC` | No | *Ineffective in code*: defaults internally to `'ECLABNFC'` in crypto service. |
-| `VITE_API_BASE_URL` | Frontend | URL String | `http://localhost:5001` | **YES** | Target backend REST API endpoint for browser HTTP requests. |
-| `VITE_APP_URL` | Frontend | URL String | `http://localhost:5173` | No | Fallback frontend origin for client-side QR link construction. |
+| `PORT` | Backend (Render Runtime) | Integer | `5001` | No | HTTP port Express server listens on (Render sets automatically). |
+| `NODE_ENV` | Backend (Render Runtime) | String | `development` | **YES** | Runtime environment (`development`, `production`, `test`). |
+| `CLIENT_URL` | Backend (Render Runtime) | String (CSV) | 4 localhost origins (non-prod only) | **YES** | Comma-separated exact HTTPS frontend origins for CORS (`https://<vercel-domain>`). |
+| `TRUST_PROXY` | Backend (Render Runtime) | String / Int | `1` in prod (`0` dev) | Conditional | Trust reverse proxy headers (`X-Forwarded-*`). Enabled automatically in `production`. |
+| `MONGODB_URI` | Backend (Render Runtime) | URI String | *(None)* | **YES** | MongoDB Atlas replica-set connection string. |
+| `SESSION_SECRET` | Backend (Render Runtime) | String (32+ ch) | *(Dev default)* | **YES** | HMAC secret used to sign session cookies (`eclab.sid`). |
+| `COOKIE_SAMESITE` | Backend (Render Runtime) | String | `lax` (dev) / *(Explicit in prod)* | **YES** | Session cookie `SameSite` (`none` for cross-site Vercel/Render; `lax` only for same-site HTTPS). |
+| `AWS_REGION` | Backend (Render Runtime) | String | `ap-southeast-2` | No | AWS Region for private S3 bucket operations. |
+| `AWS_ACCESS_KEY_ID` | Backend (Render Runtime) | String | *(None)* | Conditional | AWS IAM access key ID for private S3 storage. |
+| `AWS_SECRET_ACCESS_KEY` | Backend (Render Runtime) | String | *(None)* | Conditional | AWS IAM secret access key for private S3 storage. |
+| `AWS_S3_BUCKET_NAME` | Backend (Render Runtime) | String | *(Empty string)* | **YES** | Private S3 bucket name for project documents and attachments. |
+| `AWS_S3_MOCK` | Backend (Render Runtime) | Boolean String | `false` | No *(prohibited `'true'`)* | Forces in-memory S3 simulation in non-production (`'true'` fails startup in prod). |
+| `AWS_S3_PRESIGNED_EXPIRATION_SECONDS` | Backend (Render Runtime) | Integer | `300` | No | Expiry lifetime for presigned S3 URLs (clamped 1–300s). |
+| `QR_CANONICAL_HOST` | Backend (Render Runtime) | HTTPS Origin | *(None in prod)* | **YES** | Canonical HTTPS frontend origin embedded in QR verification URLs. |
+| `AWS_KMS_NFC_KEY_ID` | Backend *(Deferred)* | Key ID / ARN | *(None)* | No *(Deferred)* | Deferred NFC Phase: KMS CMK Key ID/ARN (inactive in QR-only release). |
+| `AWS_KMS_NFC_KEY_ID_V1` | Backend *(Deferred)* | Key ID / ARN | *(None)* | No *(Deferred)* | Deferred NFC Phase: Versioned KMS CMK Key ID/ARN. |
+| `AWS_KMS_NFC_MASTER_CIPHERTEXT` | Backend *(Deferred)* | Base64 String | *(None)* | No *(Deferred)* | Deferred NFC Phase: Encrypted NFC root key blob (do not enable for QR-only release). |
+| `AWS_KMS_NFC_MASTER_CIPHERTEXT_V1` | Backend *(Deferred)* | Base64 String | *(None)* | No *(Deferred)* | Deferred NFC Phase: Versioned KMS ciphertext blob. |
+| `NFC_ACTIVE_KEY_VERSION` | Backend *(Deferred)* | Integer | `1` | No *(Deferred)* | Deferred NFC Phase: Active hardware key version. |
+| `NFC_DEV_MASTER_KEY` | Backend *(Deferred)* | 32-char Hex | *(None)* | No *(Deferred)* | Local NFC unit-test simulation key only (ignored in production). |
+| `NFC_DEV_MASTER_KEY_V1` | Backend *(Deferred)* | 32-char Hex | *(None)* | No *(Deferred)* | Version 1 local NFC unit-test simulation key. |
+| `NFC_REVOKED_KEY_VERSIONS` | Backend *(Deferred)* | CSV Integers | *(Empty)* | No *(Deferred)* | Deferred NFC Phase: Revoked key versions CSV. |
+| `AWS_KMS_NFC_SYSTEM_ID` | Backend *(Unused)* | String | `ECLABNFC` | No | *Ineffective in code*: defaults internally to `'ECLABNFC'`. |
+| `VITE_API_BASE_URL` | Frontend (Vercel Build-Time) | HTTPS URL | `http://localhost:5001` (dev/test only) | **YES** | Target Render backend HTTPS API base URL embedded by Vite at build time. |
+| `VITE_APP_URL` | Frontend (Vercel Build-Time) | URL String | `http://localhost:5173` | No | Optional fallback frontend origin if `window.location.origin` is unavailable. |
 
 ---
 
@@ -55,15 +55,11 @@ This document provides a comprehensive technical reference for all configuration
   - `development`: Enables mock storage fallbacks when AWS credentials are absent, allows HTTP cookies, provides detailed JSON error traces, and allows test-bypass headers for rate limiting.
 
 ### `CLIENT_URL`
-* **Definition**: Comma-separated list of fully-qualified browser origins permitted to access the API via Cross-Origin Resource Sharing (CORS).
-* **Code Reference**: [`backend/src/app.js#L25-L35`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/app.js#L25-L35)
-* **Format**: Comma-separated URLs without trailing slashes (e.g., `https://eclab.institution.edu,https://admin.eclab.institution.edu`).
-* **Default in Development**: When unset, falls back to four localhost origins:
-  - `http://localhost:5173`
-  - `http://localhost:5174`
-  - `http://127.0.0.1:5173`
-  - `http://127.0.0.1:5174`
-* **Runtime Impact**: Configures Express CORS middleware with `credentials: true`. In non-production, any `localhost` or `127.0.0.1` port is accepted to accommodate Vite dynamic port assignment. In production, only explicitly listed origins are permitted.
+* **Definition**: Comma-separated list of exact browser origins permitted to access the API via Cross-Origin Resource Sharing (CORS) with `credentials: true`.
+* **Code Reference**: [`backend/src/app.js#L39-L70`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/app.js#L39-L70), [`backend/src/server.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/server.js)
+* **Format**: Comma-separated exact HTTPS origins (`scheme://host[:port]`) with **no** paths, query strings, fragments, or embedded credentials (e.g., `https://eclab.vercel.app` or `https://eclab.institution.edu,https://admin.eclab.institution.edu`). Multiple origins must be separated cleanly by commas without empty entries.
+* **Default in Development/Test**: When unset outside `production`, falls back to four localhost origins (`http://localhost:5173`, `5174`, `127.0.0.1:5173`, `5174`) and any localhost/loopback port is accepted.
+* **Production Startup Enforcement**: In `NODE_ENV=production`, startup in `server.js` fails closed before database connection or listening if `CLIENT_URL` is missing, malformed, contains paths/queries/fragments, uses `http://`, or points to `localhost`/`127.0.0.1`/`::1`/`0.0.0.0`. If `app.js` is imported directly in production without `CLIENT_URL`, allowed origins default to `[]` (never localhost).
 
 ### `TRUST_PROXY`
 * **Definition**: Instructs Express whether to trust `X-Forwarded-*` headers injected by upstream reverse proxies (e.g. AWS Application Load Balancer, Nginx, Cloudflare).
@@ -86,7 +82,7 @@ This document provides a comprehensive technical reference for all configuration
 
 ### `SESSION_SECRET`
 * **Definition**: Cryptographic secret key used to compute HMAC signatures for express-session cookie identifiers (`eclab.sid`).
-* **Code Reference**: [`backend/src/app.js#L65-L76`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/app.js#L65-L76)
+* **Code Reference**: [`backend/src/app.js#L118-L126`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/app.js#L118-L126)
 * **Format**: High-entropy string containing at least 32 characters (e.g. generated via `openssl rand -hex 32`).
 * **Default in Development**: `'eclab_development_session_secret_key_minimum_32_characters_long!'`
 * **Production Failure Mode**: In `NODE_ENV === 'production'`, if `SESSION_SECRET` is missing or shorter than 32 characters, the application throws a fatal uncaught exception at boot time and refuses to start:
@@ -95,11 +91,12 @@ This document provides a comprehensive technical reference for all configuration
   ```
 
 ### `COOKIE_SAMESITE`
-* **Definition**: Configures the `SameSite` attribute for the session cookie (`eclab.sid`).
-* **Code Reference**: [`backend/src/app.js#L93,L102`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/app.js#L93), [`backend/src/controllers/authController.js#L16`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/controllers/authController.js#L16)
-* **Allowed Values**: `lax`, `strict`, `none`
-* **Default**: `lax`
-* **Security Note**: `lax` provides defense against Cross-Site Request Forgery (CSRF) while allowing top-level navigation. Note that the cookie name configured in `app.js` is explicitly `eclab.sid`.
+* **Definition**: Configures the `SameSite` attribute for the session cookie (`eclab.sid`) via [`backend/src/utils/cookieOptions.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/utils/cookieOptions.js), shared identically between `express-session` ([`backend/src/app.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/app.js)) and `res.clearCookie()` ([`backend/src/controllers/authController.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/controllers/authController.js), [`backend/src/middlewares/authMiddleware.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/middlewares/authMiddleware.js)).
+* **Allowed Values (Production)**: Must be explicitly configured to `'none'` or `'lax'` (whitespace-trimmed, case-normalized).
+* **Topology & Security Requirements**:
+  - **Vercel + Render Cross-Site Topology (Current Default):** Set **`COOKIE_SAMESITE=none`** when the frontend (`https://<vercel-domain>`) and backend (`https://<render-domain>`) sit on different eTLD+1 sites. Browsers require `SameSite=None; Secure` (with HTTPS) to send `eclab.sid` on cross-site `fetch(..., { credentials: 'include' })` requests; `'lax'` causes silent session loss and CSRF 403s across separate domains. `getCookieOptions()` always enforces `secure: true` in `NODE_ENV=production` and whenever `sameSite === 'none'`.
+  - **Same-Site HTTPS Topology:** Use `COOKIE_SAMESITE=lax` **only** when frontend and backend share the same apex site over HTTPS (e.g., `https://eclab.institution.edu` and `https://api.eclab.institution.edu`).
+* **Production Startup Enforcement**: Startup in `server.js` fails closed if `COOKIE_SAMESITE` is missing, `'strict'`, or unrecognized, or if `Secure` is not enabled.
 
 ---
 
@@ -149,10 +146,10 @@ This document provides a comprehensive technical reference for all configuration
 
 ### `QR_CANONICAL_HOST`
 * **Definition**: Base URL embedded into the QR code payloads and human-readable links on printed sample tags and experiment reports.
-* **Code Reference**: [`backend/src/services/qrCodeService.js#L38-L62`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/services/qrCodeService.js#L38-L62)
-* **Format**: Full HTTPS URL without trailing slashes (e.g., `https://eclab.institution.edu`).
+* **Code Reference**: [`backend/src/services/qrCodeService.js#L38-L62`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/services/qrCodeService.js#L38-L62), [`backend/src/server.js#L41-L89`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/server.js#L41-L89)
+* **Format**: Exact HTTPS origin (`https://host[:port]`) without trailing slashes, paths, query strings, fragments, or embedded credentials (e.g., `https://eclab.institution.edu`).
 * **Default (Dev)**: Falls back to the primary origin in `CLIENT_URL` or `http://localhost:5173`.
-* **Production Enforcement**: In `NODE_ENV === 'production'`, `QR_CANONICAL_HOST` **must be explicitly set** and **must use the `https:` protocol**. If unset or using `http:`, the service throws a fatal initialization error:
+* **Production Enforcement**: In `NODE_ENV === 'production'`, `QR_CANONICAL_HOST` **must be explicitly set** and **must use the `https:` protocol**. Startup validation in [`backend/src/server.js#L41-L89`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/server.js#L41-L89) fails closed before database connection or listening if it is missing, non-HTTPS, malformed, contains paths/queries/fragments/credentials, or points to `localhost`/`127.0.0.1`/`::1`/`0.0.0.0`. At runtime in [`backend/src/services/qrCodeService.js#L38-L62`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/services/qrCodeService.js#L38-L62), unset or `http:` values throw:
   ```text
   FATAL: QR_CANONICAL_HOST environment variable must be set in production.
   FATAL: QR_CANONICAL_HOST must use HTTPS protocol in production.
@@ -161,7 +158,10 @@ This document provides a comprehensive technical reference for all configuration
 
 ---
 
-## 6. Hardware NFC Verification & AWS KMS Configuration
+## 6. Hardware NFC Verification & AWS KMS Configuration *(Deferred — Outside Current Release Scope)*
+
+> [!NOTE]
+> Physical NTAG 424 DNA NFC provisioning and AWS KMS key activation remain **deferred** and are not active in the current QR-only production release. Do **not** configure or rely on NFC/KMS activation variables for QR-only deployments.
 
 ### `AWS_KMS_NFC_KEY_ID` & `AWS_KMS_NFC_KEY_ID_V1`
 * **Definition**: AWS KMS Customer Master Key (CMK) Key ID or ARN used to decrypt encrypted master NFC root keys.
@@ -199,20 +199,22 @@ This document provides a comprehensive technical reference for all configuration
 
 ---
 
-## 7. Frontend Client Configuration (Vite)
+## 7. Frontend Client Configuration (Vercel Build-Time Vite Variables)
+
+Vite inlines `VITE_*` variables into static assets during `vite build` on Vercel (unlike Render backend variables, which are read at Node.js runtime).
 
 ### `VITE_API_BASE_URL`
-* **Definition**: The base URL of the backend Express API service used by `frontend/src/services/api.js`.
-* **Code Reference**: [`frontend/src/services/api.js#L6`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/services/api.js#L6)
-* **Format**: URL string without trailing slash (e.g., `https://api.eclab.institution.edu` or `http://localhost:5001`).
-* **Default**: `http://localhost:5001`
-* **Build Note**: Because Vite embeds `import.meta.env.*` variables at build time, `VITE_API_BASE_URL` must be provided in the build environment when executing `npm run build`.
+* **Definition**: The backend Render HTTPS API base URL used by [`frontend/src/services/api.js#L6`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/services/api.js#L6).
+* **Configure In**: Vercel Project Environment Variables (build-time).
+* **Format**: Valid `https://` origin without trailing slash (e.g., `https://ec-lab-api.onrender.com`).
+* **Production Build Guard**: [`frontend/vite.config.js`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/vite.config.js) enforces strict validation whenever `command === 'build' && mode === 'production'`. The production Vite build fails closed if `VITE_API_BASE_URL` is missing, malformed, non-HTTPS (`http://`), or targets `localhost`, `127.0.0.1`, `::1`, `0.0.0.0`, or other loopback addresses.
+* **Development & Test Compatibility**: `vite dev` (`npm run dev`) and local test-mode builds (`npm run build -- --mode test`, used by `npm run test:safe`) continue to accept `http://localhost:5001`.
 
 ### `VITE_APP_URL`
-* **Definition**: Public origin of the frontend application used for generating client-side shareable verification links.
-* **Code Reference**: [`frontend/src/services/api.js#L562`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/services/api.js#L562)
-* **Format**: URL string (e.g., `https://eclab.institution.edu` or `http://localhost:5173`).
-* **Default**: `http://localhost:5173` (or `window.location.origin` in browser runtime).
+* **Definition**: Optional public origin of the Vercel frontend application used only as a fallback if `window.location.origin` is unavailable when generating client-side canonical links.
+* **Code Reference**: [`frontend/src/services/api.js#L675-L678`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/services/api.js#L675-L678)
+* **Format**: HTTPS origin URL (e.g., `https://eclab.vercel.app`).
+* **Default**: `window.location.origin` in browser runtime (`http://localhost:5173` non-browser fallback).
 
 ---
 
@@ -253,48 +255,44 @@ VITE_APP_URL=http://localhost:5173
 
 ---
 
-### Profile B: Production Environment (Hardened)
+### Profile B: Production Environment (Render Backend + Vercel Frontend, QR-Only Release)
 
-Requires verified MongoDB Atlas, AWS S3 bucket with encryption and private access, AWS KMS CMK, and valid HTTPS certificates:
+Requires verified MongoDB Atlas replica set, private AWS S3 bucket with encryption enabled, and valid HTTPS origins. Never place real credentials or secrets in committed `.env` files.
 
 ```env
-# backend/.env (Production Hardened)
-PORT=5001
+# Render Backend Runtime Environment (Cross-Site Vercel + Render QR-Only Release)
 NODE_ENV=production
-CLIENT_URL=https://eclab.institution.edu
+CLIENT_URL=https://<vercel-domain>
 TRUST_PROXY=1
 
-# MongoDB Atlas Dedicated/Serverless Connection (TLS Enforced)
-MONGODB_URI=mongodb+srv://eclab_app_user:<SECURE_PASSWORD>@cluster0.abcde.mongodb.net/eclab?retryWrites=true&w=majority&appName=ec-lab
+# MongoDB Atlas Replica Set (TLS Enforced — store as Render Secret)
+MONGODB_URI=mongodb+srv://<username>:<password>@<cluster>.mongodb.net/eclab?retryWrites=true&w=majority
 
-# Session Security (Cryptographically random, >= 32 chars)
+# Session Security (Cryptographically random, >= 32 chars — store as Render Secret)
 SESSION_SECRET=<64_HEX_CHARACTERS_GENERATED_VIA_OPENSSL>
-COOKIE_SAMESITE=lax
+# Use 'none' when frontend (Vercel) and backend (Render) use different domains (requires Secure + HTTPS).
+# Use 'lax' ONLY if both frontend and backend share the same apex domain over HTTPS.
+COOKIE_SAMESITE=none
 
-# Object Storage (AWS S3 Private Storage)
+# Object Storage (AWS S3 Private Storage — mock prohibited in production)
 AWS_S3_MOCK=false
 AWS_REGION=ap-southeast-2
-AWS_S3_BUCKET_NAME=ec-lab-private-storage-2026
+AWS_S3_BUCKET_NAME=<private-s3-bucket-name>
 AWS_S3_PRESIGNED_EXPIRATION_SECONDS=300
-
-# Optional IAM credentials if not using IAM Roles for Service Accounts / Task Roles
-AWS_ACCESS_KEY_ID=<IAM_ACCESS_KEY_ID_WITH_S3_AND_KMS_LEAST_PRIVILEGE>
+AWS_ACCESS_KEY_ID=<IAM_ACCESS_KEY_ID_LEAST_PRIVILEGE>
 AWS_SECRET_ACCESS_KEY=<IAM_SECRET_ACCESS_KEY>
 
-# Public Verification (Must be HTTPS)
-QR_CANONICAL_HOST=https://eclab.institution.edu
+# Public QR Verification Frontend Host (Exact HTTPS origin; validated at Render startup)
+QR_CANONICAL_HOST=https://<vercel-domain>
 
-# Hardware NFC Verification (AWS KMS Encrypted Ciphertext)
-AWS_KMS_NFC_KEY_ID=arn:aws:kms:ap-southeast-2:123456789012:key/abc-1234-def-5678
-AWS_KMS_NFC_MASTER_CIPHERTEXT=<BASE64_ENCRYPTED_CIPHERTEXT_BLOB_FROM_KMS>
-NFC_ACTIVE_KEY_VERSION=1
-NFC_REVOKED_KEY_VERSIONS=
+# NFC / AWS KMS remains deferred for current QR-only release — leave unset.
 ```
 
 ```env
-# frontend/.env (Production Build)
-VITE_API_BASE_URL=https://api.eclab.institution.edu
-VITE_APP_URL=https://eclab.institution.edu
+# Vercel Frontend Build-Time Environment
+VITE_API_BASE_URL=https://<render-domain>
+# Optional SSR fallback only:
+# VITE_APP_URL=https://<vercel-domain>
 ```
 
 ---
