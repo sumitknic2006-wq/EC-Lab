@@ -37,6 +37,7 @@ import {
 export const ALLOWED_TEST_BUCKET = 'eclab-test-isolated-storage-ap2';
 export const PROHIBITED_PROD_BUCKET = 'ec-lab-private-storage-2026';
 export const REQUIRED_REGION = 'ap-southeast-2';
+export const EXPECTED_AWS_ARN = 'arn:aws:iam::319759856086:user/ec-lab-smoke-test-runner';
 export const EPHEMERAL_DB_REGEX = /^eclab_s3_smoke_test_[0-9]+_[0-9a-f]{8}$/;
 
 const RESERVED_DB_BLOCKLIST = new Set([
@@ -135,6 +136,72 @@ export function validateIsolatedSmokeEnv(env = process.env) {
   };
 }
 
+/**
+ * Verifies AWS caller identity fail-closed via STS for BOTH credential modes
+ * (explicit key env vars or AWS_PROFILE shared credentials) before any S3 calls.
+ * Never prints secrets or credential values in thrown errors.
+ */
+export function verifyExpectedAwsIdentity({ env = process.env, stsRunner = spawnSync } = {}) {
+  const hasExplicitKeys = Boolean(
+    env.AWS_ACCESS_KEY_ID?.trim() && env.AWS_SECRET_ACCESS_KEY?.trim()
+  );
+  const profileName = (env.AWS_PROFILE || '').trim();
+
+  if (!hasExplicitKeys && !profileName) {
+    throw new Error(
+      '[SAFETY ABORT] AWS STS verification failed: neither explicit keys nor AWS_PROFILE provided.'
+    );
+  }
+
+  const args = ['sts', 'get-caller-identity', '--output', 'json'];
+  const cleanEnv = {
+    PATH: env.PATH || process.env.PATH || '',
+    HOME: env.HOME || process.env.HOME || '',
+    AWS_REGION: REQUIRED_REGION,
+  };
+
+  if (hasExplicitKeys) {
+    cleanEnv.AWS_ACCESS_KEY_ID = env.AWS_ACCESS_KEY_ID.trim();
+    cleanEnv.AWS_SECRET_ACCESS_KEY = env.AWS_SECRET_ACCESS_KEY.trim();
+    if (env.AWS_SESSION_TOKEN?.trim()) {
+      cleanEnv.AWS_SESSION_TOKEN = env.AWS_SESSION_TOKEN.trim();
+    }
+  } else {
+    args.push('--profile', profileName);
+    cleanEnv.AWS_PROFILE = profileName;
+    if (env.AWS_CONFIG_FILE) cleanEnv.AWS_CONFIG_FILE = env.AWS_CONFIG_FILE;
+    if (env.AWS_SHARED_CREDENTIALS_FILE) {
+      cleanEnv.AWS_SHARED_CREDENTIALS_FILE = env.AWS_SHARED_CREDENTIALS_FILE;
+    }
+  }
+
+  const result = stsRunner('aws', args, { encoding: 'utf8', env: cleanEnv });
+  if (!result || result.error || result.status !== 0) {
+    throw new Error(
+      `[SAFETY ABORT] AWS STS identity verification failed (exit ${result?.status ?? 'error'}).`
+    );
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(result.stdout || '');
+  } catch {
+    throw new Error('[SAFETY ABORT] AWS STS returned malformed JSON response.');
+  }
+
+  const actualArn = String(parsed?.Arn || '').trim();
+  if (actualArn !== EXPECTED_AWS_ARN) {
+    throw new Error(
+      `[SAFETY ABORT] Unexpected AWS principal "${actualArn || 'missing'}"; exact ARN "${EXPECTED_AWS_ARN}" required.`
+    );
+  }
+
+  return {
+    arn: actualArn,
+    mode: hasExplicitKeys ? 'explicit_keys' : 'aws_profile',
+  };
+}
+
 function assertThrowsWith(fn, expectedSubstr, message) {
   let threw = false;
   try {
@@ -206,6 +273,68 @@ function runGuardSelfTests() {
     );
     check(!errMsg.includes(validBase.AWS_SECRET_ACCESS_KEY), label);
   }
+
+  // Unified STS ARN enforcement tests (explicit keys mode & AWS_PROFILE mode)
+  const stsOkRunner = (arn) => () => ({
+    status: 0,
+    stdout: JSON.stringify({ Arn: arn }),
+  });
+
+  const explicitId = verifyExpectedAwsIdentity({
+    env: validBase,
+    stsRunner: (_cmd, args, opts) => {
+      if (args.includes('--profile') || !opts.env.AWS_ACCESS_KEY_ID || !opts.env.AWS_SECRET_ACCESS_KEY) {
+        throw new Error('Explicit key mode unexpectedly passed --profile or dropped keys');
+      }
+      return { status: 0, stdout: JSON.stringify({ Arn: EXPECTED_AWS_ARN }) };
+    },
+  });
+  check(explicitId.arn === EXPECTED_AWS_ARN && explicitId.mode === 'explicit_keys', 'STS accepts exact ARN in explicit-keys mode');
+
+  const profileEnv = {
+    ...validBase,
+    AWS_ACCESS_KEY_ID: '',
+    AWS_SECRET_ACCESS_KEY: '',
+    AWS_PROFILE: 'ec-lab-s3-test',
+  };
+  const profileId = verifyExpectedAwsIdentity({
+    env: profileEnv,
+    stsRunner: (_cmd, args, opts) => {
+      if (!args.includes('--profile') || !args.includes('ec-lab-s3-test') || opts.env.AWS_ACCESS_KEY_ID) {
+        throw new Error('Profile mode did not pass --profile cleanly');
+      }
+      return { status: 0, stdout: JSON.stringify({ Arn: EXPECTED_AWS_ARN }) };
+    },
+  });
+  check(profileId.arn === EXPECTED_AWS_ARN && profileId.mode === 'aws_profile', 'STS accepts exact ARN in AWS_PROFILE mode');
+
+  const wrongPrincipals = [
+    [validBase, 'arn:aws:iam::319759856086:user/ec-lab-test-runner', 'Rejects wrong principal ec-lab-test-runner in explicit-keys mode'],
+    [profileEnv, 'arn:aws:iam::319759856086:user/ec-lab-backup-uploader', 'Rejects wrong principal ec-lab-backup-uploader in AWS_PROFILE mode'],
+    [validBase, 'arn:aws:iam::999999999999:user/ec-lab-smoke-test-runner', 'Rejects unexpected AWS account ID'],
+  ];
+  for (const [envObj, wrongArn, label] of wrongPrincipals) {
+    const errMsg = assertThrowsWith(
+      () => verifyExpectedAwsIdentity({ env: envObj, stsRunner: stsOkRunner(wrongArn) }),
+      'Unexpected AWS principal',
+      label
+    );
+    check(!errMsg.includes(validBase.AWS_SECRET_ACCESS_KEY), label);
+  }
+
+  const stsFailErr = assertThrowsWith(
+    () => verifyExpectedAwsIdentity({ env: validBase, stsRunner: () => ({ status: 253, stderr: 'NoCredentials' }) }),
+    'AWS STS identity verification failed',
+    'Fails closed when STS CLI is unavailable or credentials fail'
+  );
+  check(!stsFailErr.includes(validBase.AWS_SECRET_ACCESS_KEY), 'STS unavailability fails closed without leaking secret');
+
+  const stsBadJsonErr = assertThrowsWith(
+    () => verifyExpectedAwsIdentity({ env: profileEnv, stsRunner: () => ({ status: 0, stdout: 'not-json' }) }),
+    'malformed JSON',
+    'Fails closed on malformed STS JSON output'
+  );
+  check(!stsBadJsonErr.includes(validBase.AWS_SECRET_ACCESS_KEY), 'Malformed STS JSON fails closed cleanly');
 
   console.log(`\nIsolated S3 Smoke Guard Self-Tests: ${passed}/${passed} passed.`);
 }
@@ -362,22 +491,11 @@ async function runLiveSmokeTest() {
 
   const envConfig = validateIsolatedSmokeEnv(process.env);
 
-  // Verify AWS profile identity fail-closed and resolve shared credentials in memory when raw key env vars are omitted
-  if (!process.env.AWS_ACCESS_KEY_ID?.trim() || !process.env.AWS_SECRET_ACCESS_KEY?.trim()) {
-    const profileName = process.env.AWS_PROFILE.trim();
-    const idCheck = spawnSync('aws', ['sts', 'get-caller-identity', '--profile', profileName, '--output', 'json'], {
-      encoding: 'utf8',
-    });
-    if (idCheck.status !== 0) {
-      throw new Error(`[SAFETY ABORT] Unable to verify AWS identity for profile "${profileName}".`);
-    }
-    const caller = JSON.parse(idCheck.stdout);
-    if (!String(caller.Arn || '').endsWith(':user/ec-lab-smoke-test-runner')) {
-      throw new Error(
-        `[SAFETY ABORT] AWS profile "${profileName}" resolved to unexpected principal; expected user/ec-lab-smoke-test-runner.`
-      );
-    }
+  // Enforce exact STS caller ARN for BOTH explicit-key and AWS_PROFILE credential modes
+  verifyExpectedAwsIdentity({ env: process.env });
 
+  // Resolve shared credentials in memory when raw key env vars are omitted
+  if (!process.env.AWS_ACCESS_KEY_ID?.trim() || !process.env.AWS_SECRET_ACCESS_KEY?.trim()) {
     process.env.AWS_SDK_LOAD_CONFIG = '1';
     const profileS3 = new S3Client({ region: REQUIRED_REGION });
     try {
