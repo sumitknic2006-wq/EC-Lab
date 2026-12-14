@@ -1,6 +1,15 @@
 import { Component } from 'react';
 
-const SAFE_ERROR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,48}$/;
+const ALLOWED_UI_ERROR_NAMES = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'ReferenceError',
+  'SyntaxError',
+  'URIError',
+  'ChunkLoadError',
+  'RenderError',
+]);
 
 function classifyRenderErrorCategory(error, safeName) {
   const message = typeof error?.message === 'string' ? error.message : '';
@@ -38,7 +47,7 @@ export default class ErrorBoundary extends Component {
 
   componentDidCatch(error) {
     const rawName = error && typeof error.name === 'string' ? error.name.trim() : '';
-    const safeName = SAFE_ERROR_NAME_PATTERN.test(rawName) ? rawName : 'RenderError';
+    const safeName = ALLOWED_UI_ERROR_NAMES.has(rawName) ? rawName : 'RenderError';
     const category = classifyRenderErrorCategory(error, safeName);
 
     console.error(`Application render error category=${category} name=${safeName}`);

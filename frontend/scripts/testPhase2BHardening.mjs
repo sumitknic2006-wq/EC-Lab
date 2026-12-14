@@ -101,30 +101,47 @@ async function run() {
         const sensitiveErrors = [
           {
             err: Object.assign(new Error('SECRET_TOKEN_XYZ\n  at SecretComponent (src/Secret.jsx:10:2)'), {
-              name: 'RenderError\nInjected',
+              name: 'SecretAlphaNumErrorName98765',
               stack: 'Error: SECRET_TOKEN_XYZ\n at SecretComponent',
             }),
-            forbidden: ['SECRET_TOKEN_XYZ', 'SecretComponent', 'src/Secret.jsx', 'Injected', '\n'],
+            forbidden: ['SECRET_TOKEN_XYZ', 'SecretComponent', 'src/Secret.jsx', 'SecretAlphaNumErrorName98765', '\n'],
+            expectedLog: 'Application render error category=ui_render_error name=RenderError',
           },
           {
-            err: new Error('API auth failed with Bearer secret_bearer_tok_987654'),
+            err: Object.assign(new Error('Sensitive payload leaked here'), {
+              name: 'ThirdPartyVendorCustomError',
+            }),
+            forbidden: ['Sensitive payload', 'ThirdPartyVendorCustomError'],
+            expectedLog: 'Application render error category=ui_render_error name=RenderError',
+          },
+          {
+            err: Object.assign(new Error('API auth failed with Bearer secret_bearer_tok_987654'), {
+              name: 'TypeError',
+            }),
             forbidden: ['secret_bearer_tok_987654'],
+            expectedLog: 'Application render error category=runtime_render_error name=TypeError',
           },
           {
-            err: new Error('Fetch failed at https://admin:SecretUriPass@internal.example.com/private'),
+            err: Object.assign(new Error('Loading chunk 4 failed at https://admin:SecretUriPass@internal.example.com/private'), {
+              name: 'ChunkLoadError',
+            }),
             forbidden: ['SecretUriPass', 'internal.example.com'],
+            expectedLog: 'Application render error category=chunk_load_error name=ChunkLoadError',
           },
           {
             err: new Error('Credentials failed password=PlaintextPassword99 pwd="QuotedPassword88"'),
             forbidden: ['PlaintextPassword99', 'QuotedPassword88'],
+            expectedLog: 'Application render error category=ui_render_error name=Error',
           },
           {
             err: new Error('Download link https://cdn.example.com/doc?X-Amz-Signature=sigSecret&token=qTokenSecret'),
             forbidden: ['sigSecret', 'qTokenSecret'],
+            expectedLog: 'Application render error category=ui_render_error name=Error',
           },
           {
             err: new Error('Session parse Cookie: eclab.sid=s%3ASessSecret456; csrfToken=CsrfSecret789'),
             forbidden: ['SessSecret456', 'CsrfSecret789'],
+            expectedLog: 'Application render error category=ui_render_error name=Error',
           },
         ];
 
@@ -140,7 +157,7 @@ async function run() {
           assert.ok(fallbackHtml.includes('Try Again'));
           assert.ok(fallbackHtml.includes('Reload Page'));
           assert.strictEqual(loggedArgs.length, 1);
-          assert.ok(loggedArgs[0].includes('Application render error category='));
+          assert.strictEqual(loggedArgs[0], item.expectedLog);
 
           for (const secret of item.forbidden) {
             assert.ok(!fallbackHtml.includes(secret), `Fallback UI leaked secret: ${secret}`);
