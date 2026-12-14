@@ -9,6 +9,7 @@ import {
   toReviewProjectDTO,
   toReviewProjectListDTO,
 } from '../utils/projectDTO.js';
+import { validateFlowchartImageUrl } from '../utils/flowchartUrlValidator.js';
 
 /**
  * Controller for retrieving public, approved academic projects.
@@ -306,11 +307,16 @@ export const submitProject = async (req, res, next) => {
       });
     }
 
-    if (flowchartImageUrl && !isValidHttpUrl(flowchartImageUrl)) {
-      return res.status(400).json({
-        status: 'fail',
-        message: 'Flowchart image URL must be a valid HTTP or HTTPS URL',
-      });
+    let sanitizedFlowchartUrl = null;
+    if (flowchartImageUrl) {
+      const flowchartCheck = validateFlowchartImageUrl(flowchartImageUrl);
+      if (!flowchartCheck.valid) {
+        return res.status(400).json({
+          status: 'fail',
+          message: flowchartCheck.error,
+        });
+      }
+      sanitizedFlowchartUrl = flowchartCheck.normalizedUrl;
     }
 
     // 11. Source Code Repository
@@ -468,7 +474,7 @@ export const submitProject = async (req, res, next) => {
       category: category.trim(),
       tags: sanitizedTags,
       publicDemoVideoUrl: publicDemoVideoUrl && isValidHttpUrl(publicDemoVideoUrl) ? publicDemoVideoUrl.trim() : null,
-      flowchartImageUrl: flowchartImageUrl && isValidHttpUrl(flowchartImageUrl) ? flowchartImageUrl.trim() : null,
+      flowchartImageUrl: sanitizedFlowchartUrl,
       sourceCodeRepository: sanitizedRepo,
       teamMembers: sanitizedTeamMembers,
       facultyGuides: sanitizedFacultyGuides,

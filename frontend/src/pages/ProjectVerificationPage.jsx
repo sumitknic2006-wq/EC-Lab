@@ -3,6 +3,7 @@ import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
 import { verifyProjectByQr, getCanonicalVerificationUrl } from '../services/api';
 import { copyToClipboard } from '../utils/clipboard';
+import { isApprovedRenderableImageUrl } from '../utils/imageUrlValidator';
 import { DEMO_PROJECTS } from '../data/demoProjects';
 
 /**
@@ -467,8 +468,8 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
                   </div>
                 </div>
 
-                {/* Flowchart Image if Available */}
-                {verificationResult.project.flowchartImageUrl && (
+                {/* Flowchart Image if Available and CSP-Approved */}
+                {isApprovedRenderableImageUrl(verificationResult.project.flowchartImageUrl) && (
                   <div className="vfy-section-block">
                     <h2 className="vfy-block-heading">System Architecture Flowchart</h2>
                     <div className="vfy-media-preview">

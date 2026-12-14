@@ -203,7 +203,8 @@ erDiagram
   * `_id` (`ObjectId`): Unique subdocument identifier used in download routes (`:fileId`).
   * `title` (`String`, required): Human-readable document title.
   * `fileType` (`String`, required): Enum: `['circuit_schematic', 'pcb_layout', 'gerber_archive', 'firmware_source', 'full_technical_report', 'bill_of_materials', 'other']`.
-  * `storageKey` (`String`, required): **Security Sensitive.** Server-generated S3 object key (e.g. `projects/<projectId>/<randomHex>.<ext>`). Never exposed in public DTOs.
+  * `storageKey` (`String`, required): **Security Sensitive.** Server-generated S3 object key (e.g. `projects/<projectId>/<randomHex>.<ext>`). Never exposed in public or private DTOs.
+  * `s3VersionId` (`String`, optional, default: `null`): **Internal Only.** S3 `VersionId` captured from `PutObjectCommand` on versioned buckets to guarantee exact-version permanent deletion. Legacy uploads prior to VersionId tracking default to `null` and fail closed on versioned deletion until remediated. Never exposed in public or private DTOs.
   * `originalFileName` (`String`, required): Sanitized original client filename.
   * `mimeType` (`String`, required): Verified MIME type.
   * `fileSizeBytes` (`Number`, required): File size in bytes. Capped at `52,428,800` bytes (50 MB).

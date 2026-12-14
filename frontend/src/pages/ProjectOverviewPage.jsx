@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { getProjectBySlug, getProjectQrCodeUrl, getCanonicalVerificationUrl, API_BASE_URL } from '../services/api';
 import { copyToClipboard } from '../utils/clipboard';
+import { isApprovedRenderableImageUrl } from '../utils/imageUrlValidator';
 import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
 import { DEMO_PROJECTS } from '../data/demoProjects';
@@ -377,7 +378,7 @@ export default function ProjectOverviewPage({ slug }) {
   const teamMembers = Array.isArray(project.teamMembers) ? project.teamMembers : [];
   const facultyGuides = Array.isArray(project.facultyGuides) ? project.facultyGuides : [];
   const tags = Array.isArray(project.tags) ? project.tags : [];
-  const hasSafeFlowchart = isSafeUrl(project.flowchartImageUrl);
+  const hasSafeFlowchart = isApprovedRenderableImageUrl(project.flowchartImageUrl);
   const hasSafeVideo = isSafeUrl(project.publicDemoVideoUrl);
 
   return (

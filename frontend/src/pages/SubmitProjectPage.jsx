@@ -3,6 +3,7 @@ import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
 import { useAuth } from '../context/useAuth';
 import { getFacultyDirectory, submitProject } from '../services/api';
+import { validateFlowchartImageUrl } from '../utils/imageUrlValidator';
 
 /**
  * Allowed project categories matching backend schema enum
@@ -372,8 +373,12 @@ function SubmitProjectForm({ user }) {
       newErrors.publicDemoVideoUrl = 'Demo video must be a valid HTTP or HTTPS URL.';
     }
 
-    if (formData.flowchartImageUrl && !isValidHttpUrl(formData.flowchartImageUrl)) {
-      newErrors.flowchartImageUrl = 'Flowchart image must be a valid HTTP or HTTPS URL.';
+    if (formData.flowchartImageUrl) {
+      const flowchartCheck = validateFlowchartImageUrl(formData.flowchartImageUrl);
+      if (!flowchartCheck.valid) {
+        newErrors.flowchartImageUrl =
+          flowchartCheck.error || 'Flowchart image URL must use an approved HTTPS origin.';
+      }
     }
 
     if (formData.sourceCodeRepoUrl && !isValidHttpUrl(formData.sourceCodeRepoUrl)) {
@@ -1059,10 +1064,13 @@ function SubmitProjectForm({ user }) {
                   id="proj-flowchart"
                   type="url"
                   className={`form-input ${errors.flowchartImageUrl ? 'form-input-error' : ''}`}
-                  placeholder="https://..."
+                  placeholder="https://raw.githubusercontent.com/..."
                   value={formData.flowchartImageUrl}
                   onChange={(e) => handleInputChange('flowchartImageUrl', e.target.value)}
                 />
+                <small className="form-help-text">
+                  Approved hosts: https://raw.githubusercontent.com or official EC LAB storage.
+                </small>
                 {errors.flowchartImageUrl && <div className="form-field-error">{errors.flowchartImageUrl}</div>}
               </div>
             </div>

@@ -556,6 +556,27 @@ export const revokeAccessGrantController = async (req, res, next) => {
  */
 export const uploadProjectPrivateFile = async (req, res, next) => {
   let uploadedStorageKey = null;
+  let uploadedVersionId = null;
+  let s3RollbackAttempted = false;
+
+  const attemptUploadRollback = async () => {
+    if (!uploadedStorageKey || s3RollbackAttempted) {
+      return;
+    }
+    s3RollbackAttempted = true;
+    try {
+      const rollbackResult = await deleteFileFromS3(uploadedStorageKey, uploadedVersionId);
+      if (!rollbackResult?.deleted) {
+        console.error(
+          `[S3 Upload Rollback Failed] reason=${rollbackResult?.reason || 'unknown'} hasVersionId=${Boolean(uploadedVersionId)}`
+        );
+      }
+    } catch (cleanupErr) {
+      console.error(
+        `[S3 Upload Rollback Exception] errorName=${cleanupErr?.name || 'Error'} hasVersionId=${Boolean(uploadedVersionId)}`
+      );
+    }
+  };
 
   try {
     const project = req.project || (await resolveProject(req.params.id));
@@ -593,7 +614,6 @@ export const uploadProjectPrivateFile = async (req, res, next) => {
 
     // Generate server-side unpredictable storage key
     const storageKey = generateStorageKey(project._id, validation.extension);
-    uploadedStorageKey = storageKey;
 
     // Test simulation hook for S3 failure in test environments
     if (process.env.NODE_ENV !== 'production' && req.headers['x-test-simulate-s3-failure'] === 'true') {
@@ -601,12 +621,14 @@ export const uploadProjectPrivateFile = async (req, res, next) => {
     }
 
     // Stream buffer to AWS S3
-    await uploadFileToS3({
+    const uploadResult = await uploadFileToS3({
       buffer: req.file.buffer,
       storageKey,
       mimeType: validation.mimeType,
       originalFileName: validation.sanitizedName,
     });
+    uploadedStorageKey = uploadResult?.storageKey || storageKey;
+    uploadedVersionId = uploadResult?.versionId || null;
 
     // Test simulation hook for upload latency in test environments
     if (process.env.NODE_ENV !== 'production' && req.headers['x-test-simulate-delay-ms']) {
@@ -621,6 +643,7 @@ export const uploadProjectPrivateFile = async (req, res, next) => {
       title: title.trim(),
       fileType,
       storageKey,
+      s3VersionId: uploadedVersionId,
       originalFileName: validation.sanitizedName,
       mimeType: validation.mimeType,
       fileSizeBytes: req.file.buffer.length,
@@ -640,10 +663,8 @@ export const uploadProjectPrivateFile = async (req, res, next) => {
         { returnDocument: 'after', runValidators: true }
       );
     } catch (dbError) {
-      // S3 / MongoDB Consistency: Compensate by deleting orphaned S3 object
-      if (uploadedStorageKey) {
-        await deleteFileFromS3(uploadedStorageKey);
-      }
+      // S3 / MongoDB Consistency: Compensate by deleting the exact uploaded S3 object version
+      await attemptUploadRollback();
       throw dbError;
     }
 
@@ -658,14 +679,8 @@ export const uploadProjectPrivateFile = async (req, res, next) => {
       },
     });
   } catch (error) {
-    // If error occurred after upload but before completion, ensure S3 cleanup
-    if (uploadedStorageKey) {
-      try {
-        await deleteFileFromS3(uploadedStorageKey);
-      } catch (cleanupErr) {
-        console.error('Failed to clean up S3 object during upload failure:', cleanupErr.message);
-      }
-    }
+    // If error occurred after upload but before completion, ensure S3 rollback
+    await attemptUploadRollback();
     next(error);
   }
 };
@@ -739,7 +754,10 @@ export const downloadProjectPrivateFile = async (req, res, next) => {
  * Deletes a private document from S3 and removes its registration in MongoDB.
  * Restricted to project owner and administrators.
  */
+const activeFileDeletes = new Set();
+
 export const deleteProjectPrivateFile = async (req, res, next) => {
+  let deleteLockKey = null;
   try {
     const project = await resolveProject(req.params.id);
     if (!project) {
@@ -770,20 +788,43 @@ export const deleteProjectPrivateFile = async (req, res, next) => {
       });
     }
 
-    // Delete object from S3
-    const deleted = await deleteFileFromS3(file.storageKey);
-    if (!deleted) {
-      return res.status(500).json({
-        status: 'error',
-        message: 'Failed to delete file from storage',
+    // Prevent overlapping concurrent S3/DB delete races on the same document
+    const candidateLockKey = `${String(project._id)}:${String(file._id)}`;
+    if (activeFileDeletes.has(candidateLockKey)) {
+      return res.status(409).json({
+        status: 'fail',
+        reason: 'concurrent_delete_in_progress',
+        message: 'Document deletion is already in progress. Please refresh and try again.',
+      });
+    }
+    deleteLockKey = candidateLockKey;
+    activeFileDeletes.add(deleteLockKey);
+
+    // Permanently delete target S3 object version (fails closed on legacy null-VersionId records in versioned storage)
+    const deleteResult = await deleteFileFromS3(file.storageKey, file.s3VersionId ?? null);
+    if (!deleteResult?.deleted) {
+      const statusCode = deleteResult?.statusCode || 500;
+      return res.status(statusCode).json({
+        status: statusCode < 500 ? 'fail' : 'error',
+        reason: deleteResult?.reason || 's3_delete_failed',
+        message:
+          deleteResult?.error ||
+          'Failed to permanently delete file from storage; document metadata was preserved.',
       });
     }
 
-    // Atomically pull file from MongoDB
-    await Project.updateOne(
-      { _id: project._id },
+    // Atomically pull file only if subdocument still exists (prevents inconsistent state across processes)
+    const pullResult = await Project.updateOne(
+      { _id: project._id, 'privateFiles._id': file._id },
       { $pull: { privateFiles: { _id: file._id } } }
     );
+    if (!pullResult || pullResult.modifiedCount !== 1) {
+      return res.status(409).json({
+        status: 'fail',
+        reason: 'concurrent_file_modification',
+        message: 'Private document was concurrently removed or modified.',
+      });
+    }
 
     return res.status(200).json({
       status: 'success',
@@ -791,6 +832,10 @@ export const deleteProjectPrivateFile = async (req, res, next) => {
     });
   } catch (error) {
     next(error);
+  } finally {
+    if (deleteLockKey) {
+      activeFileDeletes.delete(deleteLockKey);
+    }
   }
 };
 

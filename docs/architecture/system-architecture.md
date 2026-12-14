@@ -209,9 +209,12 @@ sequenceDiagram
 ```
 
 - **Encryption at Rest:** All uploads enforce Server-Side Encryption (`ServerSideEncryption: 'AES256'` / SSE-S3).
-- **Storage Key Obfuscation:** Keys use unpredictable server-generated paths: `projects/${projectId}/${uuid}.${extension}`. Raw storage keys are **never** exposed in API responses or public DTOs.
+- **Storage Key & VersionId Tracking:** Keys use unpredictable server-generated paths: `projects/${projectId}/${uuid}.${extension}`. Uploads capture the returned S3 `VersionId` into internal `privateFiles.s3VersionId`. Neither `storageKey` nor `s3VersionId` is ever exposed in public or private API DTOs.
+- **Immediate Permanent Version-Aware Deletion:** Deleting a private document (or rolling back a failed upload registration) issues `DeleteObjectCommand` with the exact stored `VersionId` rather than creating a delete marker.
+- **Legacy Record Safeguard:** Legacy records with `s3VersionId: null` fail closed (`409`) on versioned storage rather than inserting a delete marker that would leave noncurrent object versions behind or silently claim permanent deletion. They require administrative version identification/remediation before removal.
 - **Download Security:** Generates short-lived presigned URLs capped strictly at 300 seconds with RFC 5987 compliant attachment headers.
-- **Seamless Local Mock Mode:** When AWS credentials are not configured, the service falls back automatically to an in-memory mock store (`mockS3Store`), enabling complete local testing without cloud account friction.
+- **Seamless Local Mock Mode:** When AWS credentials are not configured, the service falls back automatically to an in-memory version-aware mock store (`mockS3Store`), enabling complete local testing without cloud account friction.
+- **Production Rollout Prerequisites:** Before deploying or invoking live `VersionId` deletes in production, operators must confirm/grant `s3:DeleteObjectVersion` scoped to `arn:aws:s3:::ec-lab-private-storage-2026/projects/*` on the backend IAM policy (not `database-backups/eclab/*`). Production IAM permissions are **not** assumed pre-provisioned by this codebase.
 
 ---
 

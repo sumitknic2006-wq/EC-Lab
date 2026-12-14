@@ -28,6 +28,11 @@ const privateFileSchema = new mongoose.Schema(
       required: [true, 'S3 storage key is required'],
       trim: true,
     },
+    s3VersionId: {
+      type: String,
+      trim: true,
+      default: null,
+    },
     originalFileName: {
       type: String,
       required: [true, 'Original file name is required'],

@@ -554,6 +554,67 @@ async function run() {
       assert.ok(appSource.includes('<Suspense fallback={<RouteLoadingFallback />}>'));
     });
 
+    // -------------------------------------------------------------------------
+    // Step 2A & Step 2B: Safari CSS Prefix & Approved-Origin Image CSP Guard
+    // -------------------------------------------------------------------------
+    await check('Step 2A: .breadcrumb-separator defines -webkit-user-select: none before user-select: none', () => {
+      const css = fs.readFileSync(path.join(frontendRoot, 'src', 'index.css'), 'utf8');
+      const blockMatch = css.match(/\.breadcrumb-separator\s*\{[^}]*\}/);
+      assert.ok(blockMatch, 'Expected .breadcrumb-separator CSS rule');
+      const block = blockMatch[0];
+      const webkitIdx = block.indexOf('-webkit-user-select: none;');
+      const stdIdx = block.indexOf('user-select: none;');
+      assert.ok(webkitIdx !== -1 && stdIdx !== -1 && webkitIdx < stdIdx);
+    });
+
+    const { validateFlowchartImageUrl, isApprovedRenderableImageUrl } = await vite.ssrLoadModule(
+      '/src/utils/imageUrlValidator.js'
+    );
+
+    await check('Step 2B: Flowchart image validator permits approved CSP origins and blocks SSRF/unapproved hosts', () => {
+      const permitted = [
+        'https://raw.githubusercontent.com/org/repo/main/diagram.png',
+        'https://ec-lab-private-storage-2026.s3.ap-southeast-2.amazonaws.com/public/diagram.png',
+        'https://ec-lab-backend-2rxn.onrender.com/api/v1/projects/123/qrcode?format=svg',
+        '/images/smart-lab-icon.png',
+      ];
+      for (const url of permitted) {
+        const res = validateFlowchartImageUrl(url, { currentOrigin: 'https://ec-lab-pydz.vercel.app' });
+        assert.strictEqual(res.valid, true, `Expected permitted URL: ${url}`);
+        assert.strictEqual(
+          isApprovedRenderableImageUrl(url, 'https://ec-lab-pydz.vercel.app'),
+          true,
+          `Expected renderable URL: ${url}`
+        );
+      }
+
+      const blocked = [
+        'https://evil-tracker.example.com/pixel.png',
+        'http://raw.githubusercontent.com/org/repo/main/diagram.png',
+        'http://localhost:8080/internal.png',
+        'https://127.0.0.1/internal.png',
+        'https://169.254.169.254/latest/meta-data/',
+        'https://10.0.0.8/secret.png',
+        'https://192.168.1.5/router.png',
+        'https://172.16.0.4/internal.png',
+        'https://[::1]/loopback.png',
+        'https://metadata.google.internal/computeMetadata/v1/',
+        'https://user:pass@raw.githubusercontent.com/a.png',
+        '//evil.example.com/protocol-relative.png',
+        'javascript:alert(1)',
+        'data:image/svg+xml,<svg/>',
+      ];
+      for (const url of blocked) {
+        const res = validateFlowchartImageUrl(url, { currentOrigin: 'https://ec-lab-pydz.vercel.app' });
+        assert.strictEqual(res.valid, false, `Expected blocked URL: ${url}`);
+        assert.strictEqual(
+          isApprovedRenderableImageUrl(url, 'https://ec-lab-pydz.vercel.app'),
+          false,
+          `Expected non-renderable URL: ${url}`
+        );
+      }
+    });
+
     console.log(`\nALL PHASE 2B CHECKS PASSED (${passed} checks).`);
   } finally {
     await vite.close();

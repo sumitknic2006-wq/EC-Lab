@@ -12,6 +12,7 @@
     "test:faculty:api": "NODE_ENV=test node scripts/testFacultyProvisioningApi.js",
     "test:project:authz": "NODE_ENV=test node scripts/testProjectAuthorization.js",
     "test:e2e:isolated": "NODE_ENV=test node scripts/testE2EWorkflowIsolated.js",
+    "test:s3:versioning": "NODE_ENV=test node scripts/testS3VersionedDeletion.js",
     "test:s3:smoke": "node scripts/testS3SmokeIsolated.js",
     "bootstrap:admin": "node scripts/bootstrapInitialAdmin.js",
     "dev": "nodemon src/server.js",

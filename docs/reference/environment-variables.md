@@ -312,8 +312,9 @@ VITE_API_BASE_URL=https://<render-domain>
      - Kubernetes Secrets or HashiCorp Vault
    - Inject secrets as environment variables during container launch.
 3. **Least Privilege IAM Permissions**:
-   - The IAM role or user credentials used by EC LAB should strictly restrict permissions:
-     - S3: `s3:GetObject`, `s3:PutObject`, `s3:DeleteObject`, `s3:HeadObject` on `arn:aws:s3:::ec-lab-private-storage-2026/*`.
+   - The IAM role or user credentials used by the EC LAB backend should strictly restrict permissions to the application prefix (`projects/*`) — never granting delete permissions over `database-backups/eclab/*`:
+     - S3: `s3:GetObject` (also authorizes `HeadObject`), `s3:PutObject`, `s3:DeleteObject`, `s3:DeleteObjectVersion` on `arn:aws:s3:::ec-lab-private-storage-2026/projects/*`.
+     - **Rollout Prerequisite Note:** Production IAM policies are managed separately in AWS IAM and are **not** assumed to include `s3:DeleteObjectVersion` until explicitly added and verified by an AWS administrator. Without `s3:DeleteObjectVersion`, version-targeted `DeleteObjectCommand` calls fail closed (`AccessDenied`, HTTP `500`) and preserve MongoDB metadata rather than falling back to delete-marker-only deletion.
      - KMS: `kms:Decrypt` restricted to the specific NFC Master Key CMK ARN.
 4. **Session Secret Rotation**:
    - When rotating `SESSION_SECRET`, existing active sessions will be invalidated, prompting users to re-authenticate. Schedule secret rotation during planned maintenance windows.
