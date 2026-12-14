@@ -2,11 +2,11 @@
 
 **Repository:** `sumitknic2006-wq/EC-Lab` (`/Users/sumitkumar/Desktop/ec-lab`)
 **Base Main Commit:** `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0` (`main` untouched)
-**Working Branch:** `mission/final-verification` (commit `2529b455e0c4d131e0b2ae07bd1e932d098a7657` pushed to `origin/mission/final-verification`; working tree verified clean; `main` remains unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`)
+**Working Branch:** `mission/final-verification` (HEAD commit `61cbf9d0c56756330a7f6911e5d5e79022ce59da` pushed to `origin/mission/final-verification`, PR #1 `OPEN`; `main` remains unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`; closure report docs refreshed locally on `2026-12-14` awaiting commit/push approval)
 **Target Scope:** QR-only production readiness (physical NFC hardware provisioning and AWS KMS activation remain deferred)
-**Live Endpoints Checked (Read-Only HTTP GET):**
+**Live Endpoints Checked (Read-Only HTTP GET on 2026-12-14):**
 - Frontend (`https://ec-lab-pydz.vercel.app`): `HTTP 200`
-- Backend Health (`https://ec-lab-backend-2rxn.onrender.com/api/v1/health`): `HTTP 200`
+- Backend Health (`https://ec-lab-backend-2rxn.onrender.com/api/v1/health`): `HTTP 200` (warm `1.15s` after initial `15s` cold-start timeout)
 
 ---
 
@@ -87,7 +87,7 @@
 | Suite / Check | Exact Command | Exit | Status | Evidence / Exact Result |
 | :--- | :--- | :---: | :---: | :--- |
 | **Safe QR + Frontend Lint + Test Build** | `npm run test:safe --prefix backend` | `0` | **PASS** | `5/5` stages passed: Copy Verification Link (`41/41`), Printable Badge (`98/98`), Student Dashboard QR (`49/49`), `eslint .`, `vite build -- --mode test` |
-| **Frontend Production Vite Build** | `VITE_API_BASE_URL=https://ec-lab-backend-2rxn.onrender.com npm run build --prefix frontend` | `0` | **PASS** | Built cleanly (`48` modules, `128ms`); verifies production HTTPS URL guard passes for Render URL |
+| **Frontend Production Vite Build** | `VITE_API_BASE_URL=https://ec-lab-backend-2rxn.onrender.com npm run build --prefix frontend` | `0` | **PASS** | Built cleanly (`48` modules, `150ms`); verifies production HTTPS URL guard passes for Render URL |
 | **Phase 7B.2A Offline Security Harness** | `npm run test:phase7b2a:offline --prefix backend` | `0` | **PASS** | `117/117` assertions passed (`Failed: 0`), zero DB/network calls |
 | **S3 Production Mock-Rejection Unit Suite** | `node backend/scripts/testPhase7BS3ProductionSecurity.js` | `0` | **PASS** | `36/36` assertions passed, includes real child-process `server.js` startup fail-closed test |
 | **Initial Admin Bootstrap Security** | `npm run test:bootstrap:admin --prefix backend` | `0` | **PASS** | `84/84` assertions passed (ephemeral RS + standalone local test DBs dropped; verified under `mongoose 9.13.4`) |
@@ -95,7 +95,7 @@
 | **Faculty Guide Validation & Project AuthZ** | `npm run test:project:authz --prefix backend` | `0` | **PASS** | `61/61` assertions passed (guide validation, pre-approval `submitted`/`under_review` & post-approval review/file/download ObjectId isolation, self-review `403`, access revocation, QR compat, ephemeral DB dropped) |
 | **Isolated E2E Auth/RBAC, Review, QR & Recovery** | `npm run test:e2e:isolated --prefix backend` | `0` | **PASS** | `53/53` assertions passed (URI-to-DB cleanup guards, preflight collision check, synthetic local DBs + `mongodump`/`mongorestore` probe, cleanly dropped) |
 | **Isolated Phase 7B Private File Storage** | `NODE_ENV=test node backend/scripts/testPrivateStorageIsolated.js` | `0` | **PASS** | `20/20` assertions passed (`AWS_S3_MOCK=true`, concurrency/failure/polyglot/download/delete, `try/finally` DB cleanup verified) |
-| **Isolated Local Browser E2E Verification** | `node .../scratch/run_browser_verify.mjs` | `0` | **PASS** | `26/26` assertions passed in headless Chromium (`:5051` backend / `:5179` Vite / `AWS_S3_MOCK=true`, `0` exceptions, `0` console errors, `0` 5xx responses, desktop `1280px` & mobile `375px` verified) |
+| **Isolated Local Browser E2E Verification** *(prior Dec 13 run)* | `node .../scratch/run_browser_verify.mjs` | `0` | **PASS (Prior Run)** | `26/26` assertions passed in headless Chromium (`:5051` backend / `:5179` Vite / `AWS_S3_MOCK=true`, `0` exceptions, `0` console errors, `0` 5xx responses, desktop `1280px` & mobile `375px` verified) |
 | **Legacy `.env` Private Storage Suite** | `node backend/scripts/testPhase7BPrivateStorage.js` | `—` | **NOT RUN — BLOCKED** | Intentionally omitted against `.env` (`dotenv.config()`, missing reserved DB blocklist, `ProjectAccess.deleteMany({})`); replaced by `testPrivateStorageIsolated.js` |
 | **Production Live S3 Functional Test (Step 8B)** | `ECLAB-2026-65077C8D` live upload/download/delete | `—` | **NOT RUN — BLOCKED** | Stopped before upload: `deleteFileFromS3()` sends `DeleteObjectCommand` without `VersionId`, bucket uses versioning, and backend IAM omits `s3:DeleteObjectVersion` |
 | **Physical Mobile Camera QR Scan** | Physical smartphone device vs production URL | `—` | **BLOCKED / PENDING** | Requires human physical device verification outside automated CLI workspace |
@@ -156,9 +156,10 @@ Read-only inspection executed via `aws s3api ... --profile ec-lab-backup-uploade
 ## 9. Deployment & Production Readiness
 
 - **Codebase & Packaging:** Ready. Both Render backend health (`200`) and Vercel frontend (`200`) are reachable; frontend production Vite build passes against `https://ec-lab-backend-2rxn.onrender.com`; critical MongoDB driver CVEs are patched locally (`backend/package-lock.json`); QR-only UI copy/navigation mismatches are fixed on branch `mission/final-verification`.
-- **Branch & Deployment Status:**
-  - The fixes on `mission/final-verification` (`17` files total: `7` backend, `8` frontend, `2` reports) are **committed (`2529b455e0c4d131e0b2ae07bd1e932d098a7657`) and pushed to `origin/mission/final-verification`** with a clean working tree. `main` remains unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`, and **PR merge into `main` and Render/Vercel deployments remain pending human approval**.
-  - Render/Vercel/Atlas dashboard settings and AWS S3 bucket policy/encryption/BPA settings remain external to CLI verification (`ec-lab-backup-uploader` lacks bucket-policy/BPA read rights).
+- **Branch, PR #1 & Vercel Policy Status:**
+  - Feature branch `mission/final-verification` (`17` files total at `61cbf9d0c56756330a7f6911e5d5e79022ce59da`, PR #1 `OPEN`) is pushed to `origin/mission/final-verification`. `main` remains unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`, and **PR merge into `main` and Render/Vercel deployments remain pending human approval**.
+  - Both Vercel projects (`ec-lab-pydz` and `ec-lab`) now have `commandForIgnoringBuildStep` set to build only when `VERCEL_GIT_COMMIT_REF = "main"`, leaving `VITE_API_BASE_URL` (Production-only) and production aliases intact; `61cbf9d` retains `2` historical pre-policy `FAILURE` statuses (`mergeable: MERGEABLE`, `mergeStateStatus: UNSTABLE`, `0` unresolved threads, `404 Branch not protected`).
+  - AWS S3 bucket policy/encryption/BPA/versioning/ownership/ACL settings remain **BLOCKED / UNVERIFIED** (`ec-lab-backup-uploader` lacks bucket-policy/BPA read rights; no Admin/audit identity is available locally).
   - Live production S3 smoke test (Workstream C / Step 8B) is **NOT RUN — BLOCKED BY VERSIONED S3 OBJECT CLEANUP LIMITATION**, and physical mobile QR scan remains pending human verification.
 
 ---
@@ -197,15 +198,16 @@ Read-only inspection executed via `aws s3api ... --profile ec-lab-backup-uploade
 - `GET https://ec-lab-backend-2rxn.onrender.com/api/v1/health` (`HTTP 200`) & `GET https://ec-lab-pydz.vercel.app` (`HTTP 200`)
 
 ### C. NOT RUN / BLOCKED / PENDING
-- **S3 bucket-level settings** (`Public Access Block`, `Versioning`, `Ownership Controls`, `Policy Status`, `Encryption`, `Bucket Policy`): **BLOCKED / UNVERIFIED** (`AccessDenied` on `ec-lab-backup-uploader`).
+- **S3 bucket-level settings** (`Public Access Block`, `Versioning`, `Ownership Controls`, `Policy Status`, `Encryption`, `Bucket Policy`): **BLOCKED / UNVERIFIED** (`AccessDenied` on `ec-lab-backup-uploader`; no AWS Admin / `ReadOnlyAccess` session available locally).
 - **Live production S3 smoke test (Workstream C / Step 8B on `ECLAB-2026-65077C8D`):** **NOT RUN — BLOCKED BY VERSIONED S3 OBJECT CLEANUP LIMITATION** (`DeleteObjectCommand` omits `VersionId`; backend IAM omits `s3:DeleteObjectVersion`).
 - **Legacy `.env`-dependent `testPhase7BPrivateStorage.js`:** **NOT RUN — BLOCKED (Isolation Risk)**; replaced by `testPrivateStorageIsolated.js`.
-- **Physical mobile QR camera scan & live Render/Vercel/Atlas dashboard settings:** **BLOCKED / PENDING EXTERNAL CHECK**.
-- **PR merge into `main` & Render / Vercel redeployments:** **PENDING HUMAN APPROVAL** (`2529b455e0c4d131e0b2ae07bd1e932d098a7657` pushed to `origin/mission/final-verification`; working tree clean; `main` unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`).
+- **Vercel Preview skip runtime confirmation:** **PENDING APPROVAL** (`commandForIgnoringBuildStep` verified on `ec-lab-pydz` & `ec-lab`; live runtime skip requires a new Git push/deploy event).
+- **Physical mobile QR camera scan:** **PENDING HUMAN ACTION** (external smartphone device check after Production deploy).
+- **PR merge into `main` & Render / Vercel redeployments:** **PENDING APPROVAL** (`61cbf9d0c56756330a7f6911e5d5e79022ce59da` pushed to `origin/mission/final-verification`; local report docs refreshed on `2026-12-14` awaiting commit/push/merge approval; `main` unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`).
 - **2 moderate `nodemon`/`minimatch` dev-only advisories** in `backend`: left unpatched because `npm audit fix --force` downgrades `nodemon` as a breaking change (dev-only tool; not used in production `npm start`; `npm audit --prefix backend` exits `1`).
 
 ### D. REQUIRES HUMAN APPROVAL
-1. Reviewing and approving PR merge of `mission/final-verification` (`2529b455e0c4d131e0b2ae07bd1e932d098a7657`; `17` files total: `7` backend, `8` frontend, `2` reports) into `main` (`e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`).
+1. Reviewing and approving commit/push of the refreshed report docs (`EC_LAB_FINAL_CLOSURE_REPORT.md`, `EC_LAB_FINAL_COMPLETION_REPORT.md`) if desired, and approving PR #1 merge of `mission/final-verification` (currently `61cbf9d0c56756330a7f6911e5d5e79022ce59da`; `17` files total) into `main` (`e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`).
 2. Triggering Render backend redeployment (to pick up `mongoose 9.13.4` security patches & hardening) and Vercel frontend redeployment (to pick up Private Documents Viewer & QR-only UI/navigation fixes).
 3. Performing the read-only Admin AWS Console/IAM check of the 6 `UNVERIFIED` S3 bucket settings on `ec-lab-private-storage-2026`, and deciding on Step 8B policy.
 4. Performing a physical smartphone QR camera scan against deployed production URLs after deployment.
