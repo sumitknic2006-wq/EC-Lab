@@ -67,7 +67,12 @@ async function run() {
       assert.ok(csp.includes("script-src 'self'"));
       assert.ok(csp.includes("style-src 'self' 'unsafe-inline' https://fonts.googleapis.com"));
       assert.ok(csp.includes("font-src 'self' https://fonts.gstatic.com data:"));
-      assert.ok(csp.includes('https://ec-lab-backend-2rxn.onrender.com'));
+      assert.ok(
+        csp.includes(
+          "img-src 'self' https://ec-lab-backend-2rxn.onrender.com https://ec-lab-private-storage-2026.s3.ap-southeast-2.amazonaws.com https://raw.githubusercontent.com data:"
+        )
+      );
+      assert.ok(!/img-src[^;]*\shttps:\s/.test(csp), 'img-src must not allow broad https: wildcard');
       assert.ok(csp.includes("object-src 'none'"));
       assert.ok(csp.includes("frame-ancestors 'none'"));
       assert.ok(!csp.includes("'unsafe-eval'"));
