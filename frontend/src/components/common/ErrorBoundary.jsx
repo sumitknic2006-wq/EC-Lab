@@ -1,9 +1,26 @@
 import { Component } from 'react';
 
+const SAFE_ERROR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,48}$/;
+
+function classifyRenderErrorCategory(error, safeName) {
+  const message = typeof error?.message === 'string' ? error.message : '';
+  if (safeName === 'ChunkLoadError' || /dynamically imported module|loading chunk/i.test(message)) {
+    return 'chunk_load_error';
+  }
+  if (safeName === 'TypeError' || safeName === 'ReferenceError' || safeName === 'SyntaxError') {
+    return 'runtime_render_error';
+  }
+  if (error?.isNetworkError || error?.isTimeoutError) {
+    return 'network_render_error';
+  }
+  return 'ui_render_error';
+}
+
 /**
  * Top-level / route-level React ErrorBoundary.
- * Catches unexpected rendering and lifecycle failures, logs sanitized non-sensitive summaries,
- * and presents a safe user-friendly fallback UI with recovery controls.
+ * Catches unexpected rendering and lifecycle failures, logs only an allowlisted error category
+ * and safe error name (never stack traces, raw objects, or arbitrary messages), and presents
+ * a safe user-friendly fallback UI with recovery controls.
  */
 export default class ErrorBoundary extends Component {
   constructor(props) {
@@ -20,14 +37,11 @@ export default class ErrorBoundary extends Component {
   }
 
   componentDidCatch(error) {
-    const errorName =
-      error && typeof error.name === 'string' && error.name.trim() ? error.name.trim() : 'RenderError';
-    const errorMessage =
-      error && typeof error.message === 'string' && error.message.trim()
-        ? error.message.trim().slice(0, 200)
-        : 'Unexpected UI rendering failure';
+    const rawName = error && typeof error.name === 'string' ? error.name.trim() : '';
+    const safeName = SAFE_ERROR_NAME_PATTERN.test(rawName) ? rawName : 'RenderError';
+    const category = classifyRenderErrorCategory(error, safeName);
 
-    console.error('Application render error:', errorName, errorMessage);
+    console.error(`Application render error category=${category} name=${safeName}`);
   }
 
   componentDidUpdate(prevProps) {

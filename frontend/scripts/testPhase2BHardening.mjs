@@ -96,25 +96,57 @@ async function run() {
 
       const originalConsoleError = console.error;
       const loggedArgs = [];
-      console.error = (...args) => loggedArgs.push(args.join(' '));
+      console.error = (...args) => loggedArgs.push(args.map(String).join(' '));
       try {
-        const boundary = new ErrorBoundary({});
-        boundary.state = { hasError: true };
-        boundary.componentDidCatch(
-          Object.assign(new Error('SECRET_TOKEN_XYZ'), { stack: 'Error: SECRET_TOKEN_XYZ\n at SecretComponent' })
-        );
+        const sensitiveErrors = [
+          {
+            err: Object.assign(new Error('SECRET_TOKEN_XYZ\n  at SecretComponent (src/Secret.jsx:10:2)'), {
+              name: 'RenderError\nInjected',
+              stack: 'Error: SECRET_TOKEN_XYZ\n at SecretComponent',
+            }),
+            forbidden: ['SECRET_TOKEN_XYZ', 'SecretComponent', 'src/Secret.jsx', 'Injected', '\n'],
+          },
+          {
+            err: new Error('API auth failed with Bearer secret_bearer_tok_987654'),
+            forbidden: ['secret_bearer_tok_987654'],
+          },
+          {
+            err: new Error('Fetch failed at https://admin:SecretUriPass@internal.example.com/private'),
+            forbidden: ['SecretUriPass', 'internal.example.com'],
+          },
+          {
+            err: new Error('Credentials failed password=PlaintextPassword99 pwd="QuotedPassword88"'),
+            forbidden: ['PlaintextPassword99', 'QuotedPassword88'],
+          },
+          {
+            err: new Error('Download link https://cdn.example.com/doc?X-Amz-Signature=sigSecret&token=qTokenSecret'),
+            forbidden: ['sigSecret', 'qTokenSecret'],
+          },
+          {
+            err: new Error('Session parse Cookie: eclab.sid=s%3ASessSecret456; csrfToken=CsrfSecret789'),
+            forbidden: ['SessSecret456', 'CsrfSecret789'],
+          },
+        ];
 
-        const fallbackElement = boundary.render();
-        const fallbackHtml = renderToStaticMarkup(fallbackElement);
+        for (const item of sensitiveErrors) {
+          loggedArgs.length = 0;
+          const boundary = new ErrorBoundary({});
+          boundary.state = { hasError: true };
+          boundary.componentDidCatch(item.err);
 
-        assert.ok(fallbackHtml.includes('role="alert"'));
-        assert.ok(fallbackHtml.includes('Something went wrong'));
-        assert.ok(fallbackHtml.includes('Try Again'));
-        assert.ok(fallbackHtml.includes('Reload Page'));
-        assert.ok(!fallbackHtml.includes('SECRET_TOKEN_XYZ'));
-        assert.ok(!fallbackHtml.includes('SecretComponent'));
-        assert.strictEqual(loggedArgs.length, 1);
-        assert.ok(!loggedArgs[0].includes('at SecretComponent'));
+          const fallbackHtml = renderToStaticMarkup(boundary.render());
+          assert.ok(fallbackHtml.includes('role="alert"'));
+          assert.ok(fallbackHtml.includes('Something went wrong'));
+          assert.ok(fallbackHtml.includes('Try Again'));
+          assert.ok(fallbackHtml.includes('Reload Page'));
+          assert.strictEqual(loggedArgs.length, 1);
+          assert.ok(loggedArgs[0].includes('Application render error category='));
+
+          for (const secret of item.forbidden) {
+            assert.ok(!fallbackHtml.includes(secret), `Fallback UI leaked secret: ${secret}`);
+            assert.ok(!loggedArgs[0].includes(secret), `ErrorBoundary log leaked secret: ${secret}`);
+          }
+        }
       } finally {
         console.error = originalConsoleError;
       }
