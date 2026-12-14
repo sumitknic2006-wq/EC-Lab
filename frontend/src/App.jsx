@@ -1,23 +1,28 @@
+import { lazy, Suspense } from 'react';
 import { RouterProvider } from './routes/router';
 import { useRouter } from './routes/useRouter';
 import { AuthProvider } from './context/AuthProvider';
 import AppLayout from './components/layout/AppLayout';
+import ErrorBoundary from './components/common/ErrorBoundary';
+import RouteLoadingFallback from './components/common/RouteLoadingFallback';
 import HeroSection from './components/common/HeroSection';
 import TheWorkflowSection from './components/common/TheWorkflowSection';
 import PlatformCapabilitiesSection from './components/common/PlatformCapabilitiesSection';
 import ProjectRepositorySection from './components/projects/ProjectRepositorySection';
-import ProjectOverviewPage from './pages/ProjectOverviewPage';
-import ProjectVerificationPage from './pages/ProjectVerificationPage';
-import LoginPage from './pages/LoginPage';
-import SignupPage from './pages/SignupPage';
-import ProfilePage from './pages/ProfilePage';
-import SubmitProjectPage from './pages/SubmitProjectPage';
-import MySubmissionsPage from './pages/MySubmissionsPage';
-import ReviewDashboardPage from './pages/ReviewDashboardPage';
-import MyAccessRequestsPage from './pages/MyAccessRequestsPage';
-import AccessManagementPage from './pages/AccessManagementPage';
-import AdminFacultyPage from './pages/AdminFacultyPage';
 import NotFoundPage from './pages/NotFoundPage';
+
+// Route-level code splitting for secondary and heavy portal views
+const ProjectOverviewPage = lazy(() => import('./pages/ProjectOverviewPage'));
+const ProjectVerificationPage = lazy(() => import('./pages/ProjectVerificationPage'));
+const LoginPage = lazy(() => import('./pages/LoginPage'));
+const SignupPage = lazy(() => import('./pages/SignupPage'));
+const ProfilePage = lazy(() => import('./pages/ProfilePage'));
+const SubmitProjectPage = lazy(() => import('./pages/SubmitProjectPage'));
+const MySubmissionsPage = lazy(() => import('./pages/MySubmissionsPage'));
+const ReviewDashboardPage = lazy(() => import('./pages/ReviewDashboardPage'));
+const MyAccessRequestsPage = lazy(() => import('./pages/MyAccessRequestsPage'));
+const AccessManagementPage = lazy(() => import('./pages/AccessManagementPage'));
+const AdminFacultyPage = lazy(() => import('./pages/AdminFacultyPage'));
 
 /**
  * AppContent
@@ -110,19 +115,32 @@ function AppContent() {
   return <NotFoundPage currentPath={currentPath} />;
 }
 
+function GuardedRoutes() {
+  const { currentPath } = useRouter();
+  return (
+    <ErrorBoundary resetKey={currentPath}>
+      <Suspense fallback={<RouteLoadingFallback />}>
+        <AppContent />
+      </Suspense>
+    </ErrorBoundary>
+  );
+}
+
 /**
  * App
- * Top-level application with lightweight client-side routing,
+ * Top-level application with ErrorBoundary protection, lightweight client-side routing,
  * centralized session authentication, and shared layout.
  */
 export default function App() {
   return (
-    <RouterProvider>
-      <AuthProvider>
-        <AppLayout>
-          <AppContent />
-        </AppLayout>
-      </AuthProvider>
-    </RouterProvider>
+    <ErrorBoundary>
+      <RouterProvider>
+        <AuthProvider>
+          <AppLayout>
+            <GuardedRoutes />
+          </AppLayout>
+        </AuthProvider>
+      </RouterProvider>
+    </ErrorBoundary>
   );
 }

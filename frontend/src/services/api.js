@@ -4,6 +4,7 @@
  */
 
 export const API_BASE_URL = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5001';
+export const DEFAULT_API_TIMEOUT_MS = 15000;
 
 /**
  * In-memory storage for the session-bound CSRF token.
@@ -29,12 +30,15 @@ export function setCsrfToken(token) {
 
 /**
  * Fetches and stores a fresh CSRF token from the server.
- * @returns {Promise<string>}
+ * @param {Object} [options] - Optional { signal, timeoutMs }
+ * @returns {Promise<string|null>}
  */
-export async function fetchCsrfToken() {
+export async function fetchCsrfToken(options = {}) {
   try {
     const data = await apiRequest('/api/v1/auth/csrf-token', {
       method: 'GET',
+      signal: options.signal,
+      timeoutMs: options.timeoutMs,
     });
     if (data?.data?.csrfToken) {
       setCsrfToken(data.data.csrfToken);
@@ -42,7 +46,9 @@ export async function fetchCsrfToken() {
     }
     return null;
   } catch (error) {
-    console.error('Failed to retrieve CSRF token:', error.message);
+    if (error?.name !== 'AbortError') {
+      console.error('Failed to retrieve CSRF token:', error.message);
+    }
     throw error;
   }
 }
@@ -60,7 +66,14 @@ export async function fetchCsrfToken() {
 export async function apiRequest(endpoint, options = {}) {
   const url = `${API_BASE_URL}${endpoint.startsWith('/') ? endpoint : `/${endpoint}`}`;
 
-  const method = (options.method || 'GET').toUpperCase();
+  const {
+    timeoutMs = DEFAULT_API_TIMEOUT_MS,
+    signal: externalSignal,
+    headers: customHeaders,
+    ...fetchOptions
+  } = options;
+
+  const method = (fetchOptions.method || 'GET').toUpperCase();
   const isMutating = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
 
   const defaultHeaders = {
@@ -72,24 +85,67 @@ export async function apiRequest(endpoint, options = {}) {
     defaultHeaders['x-csrf-token'] = inMemoryCsrfToken;
   }
 
+  const controller = new AbortController();
+  let timedOut = false;
+  let timeoutId = null;
+  let onExternalAbort = null;
+
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      const abortErr = new Error('The operation was aborted.');
+      abortErr.name = 'AbortError';
+      throw abortErr;
+    }
+    onExternalAbort = () => {
+      controller.abort(externalSignal.reason);
+    };
+    externalSignal.addEventListener('abort', onExternalAbort, { once: true });
+  }
+
+  if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+    timeoutId = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, timeoutMs);
+  }
+
   let response;
   try {
     response = await fetch(url, {
       credentials: 'include',
-      ...options,
+      ...fetchOptions,
+      signal: controller.signal,
       headers: {
         ...defaultHeaders,
-        ...options.headers,
+        ...customHeaders,
       },
     });
   } catch (fetchErr) {
-    if (fetchErr?.name === 'AbortError') {
-      throw fetchErr;
+    if (timedOut) {
+      const timeoutError = new Error(
+        'The server took too long to respond. Please check your connection and try again.'
+      );
+      timeoutError.isTimeoutError = true;
+      timeoutError.isNetworkError = true;
+      timeoutError.status = 408;
+      throw timeoutError;
+    }
+    if (fetchErr?.name === 'AbortError' || externalSignal?.aborted) {
+      const abortError = new Error('The operation was aborted.');
+      abortError.name = 'AbortError';
+      throw abortError;
     }
     const networkError = new Error('Unable to connect to SMART LAB server. Please check your network connection.');
     networkError.isNetworkError = true;
     networkError.originalError = fetchErr;
     throw networkError;
+  } finally {
+    if (timeoutId !== null) {
+      clearTimeout(timeoutId);
+    }
+    if (externalSignal && onExternalAbort) {
+      externalSignal.removeEventListener('abort', onExternalAbort);
+    }
   }
 
   const data = await response.json().catch(() => ({}));
@@ -143,11 +199,14 @@ export function login(credentials) {
 
 /**
  * Fetches the currently authenticated user profile from MongoDB via server session.
+ * @param {Object} [options] - Optional { signal, timeoutMs }
  * @returns {Promise<{ status: string, data: { user: Object } }>}
  */
-export function getMe() {
+export function getMe(options = {}) {
   return apiRequest('/api/v1/auth/me', {
     method: 'GET',
+    signal: options.signal,
+    timeoutMs: options.timeoutMs,
   });
 }
 
@@ -694,6 +753,7 @@ export function isValidQrIdentifier(identifier) {
 
 export default {
   API_BASE_URL,
+  DEFAULT_API_TIMEOUT_MS,
   apiRequest,
   checkHealth,
   getCsrfToken,

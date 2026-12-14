@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "lint": "eslint .",
+    "test:phase2b": "node scripts/testPhase2BHardening.mjs",
     "preview": "vite preview"
   },
   "dependencies": {
