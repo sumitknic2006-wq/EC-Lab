@@ -24,6 +24,7 @@
 import crypto from 'crypto';
 import http from 'http';
 import https from 'https';
+import { spawnSync } from 'child_process';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
@@ -84,9 +85,13 @@ export function validateIsolatedSmokeEnv(env = process.env) {
     );
   }
 
-  if (!env.AWS_ACCESS_KEY_ID?.trim() || !env.AWS_SECRET_ACCESS_KEY?.trim()) {
+  const hasExplicitKeys = Boolean(
+    env.AWS_ACCESS_KEY_ID?.trim() && env.AWS_SECRET_ACCESS_KEY?.trim()
+  );
+  const hasProfile = Boolean(env.AWS_PROFILE?.trim());
+  if (!hasExplicitKeys && !hasProfile) {
     throw new Error(
-      '[SAFETY ABORT] Explicit test AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required.'
+      '[SAFETY ABORT] Either AWS_PROFILE or explicit AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required.'
     );
   }
 
@@ -171,13 +176,24 @@ function runGuardSelfTests() {
   const valid = validateIsolatedSmokeEnv(validBase);
   check(valid.bucket === ALLOWED_TEST_BUCKET && valid.region === REQUIRED_REGION, 'Accepts strict isolated config');
 
+  const validProfile = validateIsolatedSmokeEnv({
+    ...validBase,
+    AWS_ACCESS_KEY_ID: '',
+    AWS_SECRET_ACCESS_KEY: '',
+    AWS_PROFILE: 'ec-lab-s3-test',
+  });
+  check(
+    validProfile.bucket === ALLOWED_TEST_BUCKET && validProfile.region === REQUIRED_REGION,
+    'Accepts AWS_PROFILE shared credentials provider without raw key env vars'
+  );
+
   const rejectCases = [
     [{ AWS_S3_BUCKET_NAME: PROHIBITED_PROD_BUCKET }, 'Prohibited production bucket', 'Explicitly rejects ec-lab-private-storage-2026'],
     [{ AWS_S3_BUCKET_NAME: 'some-other-bucket' }, 'not allowlisted', 'Rejects any non-allowlisted bucket name'],
     [{ AWS_REGION: 'us-east-1' }, REQUIRED_REGION, 'Rejects non-ap-southeast-2 region'],
     [{ NODE_ENV: 'production' }, 'NODE_ENV', 'Rejects NODE_ENV !== test'],
     [{ AWS_S3_MOCK: 'true' }, 'AWS_S3_MOCK', 'Rejects AWS_S3_MOCK=true'],
-    [{ AWS_SECRET_ACCESS_KEY: '' }, 'AWS_ACCESS_KEY_ID', 'Rejects missing AWS credentials without secret exposure'],
+    [{ AWS_SECRET_ACCESS_KEY: '' }, 'AWS_PROFILE', 'Rejects missing AWS credentials without secret exposure'],
     [{ MONGODB_URI: 'mongodb+srv://user:pass@cluster0.mongodb.net/eclab' }, '127.0.0.1', 'Rejects MongoDB Atlas SRV URI'],
     [{ MONGODB_URI: 'mongodb://127.0.0.1:27017/eclab' }, 'prohibited', 'Rejects production DB name "eclab"'],
   ];
@@ -345,6 +361,39 @@ async function runLiveSmokeTest() {
   }
 
   const envConfig = validateIsolatedSmokeEnv(process.env);
+
+  // Verify AWS profile identity fail-closed and resolve shared credentials in memory when raw key env vars are omitted
+  if (!process.env.AWS_ACCESS_KEY_ID?.trim() || !process.env.AWS_SECRET_ACCESS_KEY?.trim()) {
+    const profileName = process.env.AWS_PROFILE.trim();
+    const idCheck = spawnSync('aws', ['sts', 'get-caller-identity', '--profile', profileName, '--output', 'json'], {
+      encoding: 'utf8',
+    });
+    if (idCheck.status !== 0) {
+      throw new Error(`[SAFETY ABORT] Unable to verify AWS identity for profile "${profileName}".`);
+    }
+    const caller = JSON.parse(idCheck.stdout);
+    if (!String(caller.Arn || '').endsWith(':user/ec-lab-smoke-test-runner')) {
+      throw new Error(
+        `[SAFETY ABORT] AWS profile "${profileName}" resolved to unexpected principal; expected user/ec-lab-smoke-test-runner.`
+      );
+    }
+
+    process.env.AWS_SDK_LOAD_CONFIG = '1';
+    const profileS3 = new S3Client({ region: REQUIRED_REGION });
+    try {
+      const resolvedCreds = await profileS3.config.credentials();
+      if (!resolvedCreds?.accessKeyId || !resolvedCreds?.secretAccessKey) {
+        throw new Error('[SAFETY ABORT] AWS SDK shared credential provider returned empty credentials.');
+      }
+      process.env.AWS_ACCESS_KEY_ID = resolvedCreds.accessKeyId;
+      process.env.AWS_SECRET_ACCESS_KEY = resolvedCreds.secretAccessKey;
+      if (resolvedCreds.sessionToken) {
+        process.env.AWS_SESSION_TOKEN = resolvedCreds.sessionToken;
+      }
+    } finally {
+      profileS3.destroy();
+    }
+  }
 
   const { default: connectDB, validateTestMongoUri } = await import('../src/config/db.js');
   validateTestMongoUri(envConfig.mongoUri);
@@ -624,6 +673,25 @@ async function runLiveSmokeTest() {
     );
     assertCheck(extFiles.status === 403 && extDl.status === 403, 'External student denied list and download (403)');
 
+    const preApproveViewFiles = await viewClient.request(`/api/v1/projects/${testProject._id}/files`);
+    assertCheck(
+      preApproveViewFiles.status === 403 && preApproveViewFiles.data?.reason === 'project_not_approved',
+      'External view-only grantee blocked before project approval (403 project_not_approved)'
+    );
+
+    const underReviewRes = await facultyClient.request(`/api/v1/projects/${testProject._id}/review`, {
+      method: 'PATCH',
+      body: { status: 'under_review' },
+    });
+    const approveRes = await facultyClient.request(`/api/v1/projects/${testProject._id}/review`, {
+      method: 'PATCH',
+      body: { status: 'approved' },
+    });
+    assertCheck(
+      underReviewRes.status === 200 && approveRes.status === 200,
+      'Assigned faculty transitioned smoke fixture submitted -> under_review -> approved'
+    );
+
     const viewFiles = await viewClient.request(`/api/v1/projects/${testProject._id}/files`);
     const viewDl = await viewClient.request(
       `/api/v1/projects/${testProject._id}/files/${uploadedFileId}/download`
@@ -632,7 +700,7 @@ async function runLiveSmokeTest() {
       viewFiles.status === 200 &&
         viewDl.status === 403 &&
         viewDl.data?.reason === 'insufficient_access_level',
-      'View-only grantee can list files (200) but is denied download (403 insufficient_access_level)'
+      'View-only grantee can list files (200) on approved project but is denied download (403 insufficient_access_level)'
     );
 
     const facUpload = await facultyClient.request(`/api/v1/projects/${testProject._id}/files`, {
