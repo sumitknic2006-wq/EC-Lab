@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useEffect, useCallback, useRef } from 'react';
 import { useAuth } from '../../context/useAuth';
 import { Link } from '../../routes/router';
 import {
@@ -39,12 +39,17 @@ const ACCESS_REASON_LABELS = {
   approved_grant: 'Approved Access Grant',
 };
 
-export default function PrivateDocumentsSection({ projectId }) {
+export default function PrivateDocumentsSection({ projectId, allowAccessRequest = true }) {
   const { isAuthenticated, loading: authLoading } = useAuth();
+
+  const isMountedRef = useRef(true);
+  const activeProjectIdRef = useRef(projectId);
+  const accessControllerRef = useRef(null);
+  const filesControllerRef = useRef(null);
 
   // Access state from server
   const [access, setAccess] = useState(null);
-  const [accessLoading, setAccessLoading] = useState(true);
+  const [accessLoading, setAccessLoading] = useState(() => Boolean(projectId && isAuthenticated));
   const [accessError, setAccessError] = useState(null);
 
   // Private files list
@@ -64,109 +69,262 @@ export default function PrivateDocumentsSection({ projectId }) {
   const [downloadingFileId, setDownloadingFileId] = useState(null);
   const [downloadError, setDownloadError] = useState(null);
 
-  // Refresh access status helper
+  useEffect(() => {
+    isMountedRef.current = true;
+    return () => {
+      isMountedRef.current = false;
+      accessControllerRef.current?.abort();
+      filesControllerRef.current?.abort();
+    };
+  }, []);
+
+  // Refresh access status helper (used by retry and post-request refresh)
   const refreshAccess = useCallback(async () => {
-    if (!projectId || !isAuthenticated) {
+    const targetProjectId = projectId;
+    accessControllerRef.current?.abort();
+
+    if (!targetProjectId || !isAuthenticated) {
       setAccess(null);
+      setAccessError(null);
+      setFiles([]);
+      setFilesError(null);
       setAccessLoading(false);
       return;
     }
 
+    const controller = new AbortController();
+    accessControllerRef.current = controller;
     setAccessLoading(true);
     setAccessError(null);
     try {
-      const res = await getProjectAccessStatus(projectId);
-      setAccess(res?.data?.access || null);
+      const res = await getProjectAccessStatus(targetProjectId, { signal: controller.signal });
+      if (
+        !isMountedRef.current ||
+        activeProjectIdRef.current !== targetProjectId ||
+        accessControllerRef.current !== controller
+      ) {
+        return;
+      }
+      const nextAccess = res?.data?.access || null;
+      setAccess(nextAccess);
+      if (!nextAccess?.canViewPrivateDocs) {
+        setFiles([]);
+        setFilesError(null);
+      }
     } catch (err) {
+      if (
+        err?.name === 'AbortError' ||
+        !isMountedRef.current ||
+        activeProjectIdRef.current !== targetProjectId ||
+        accessControllerRef.current !== controller
+      ) {
+        return;
+      }
       if (err.status !== 401) {
         setAccessError(err.message || 'Failed to verify project access permissions');
       }
       setAccess(null);
+      setFiles([]);
+      setFilesError(null);
     } finally {
-      setAccessLoading(false);
+      if (
+        isMountedRef.current &&
+        activeProjectIdRef.current === targetProjectId &&
+        accessControllerRef.current === controller
+      ) {
+        accessControllerRef.current = null;
+        setAccessLoading(false);
+      }
     }
   }, [projectId, isAuthenticated]);
 
-  // Refresh files helper
+  // Refresh files helper (used by retry button)
   const refreshFiles = useCallback(async () => {
-    if (!projectId || !access?.canViewPrivateDocs) return;
+    const targetProjectId = projectId;
+    filesControllerRef.current?.abort();
 
+    if (!targetProjectId || !isAuthenticated || !access?.canViewPrivateDocs) {
+      setFiles([]);
+      setFilesError(null);
+      setFilesLoading(false);
+      return;
+    }
+
+    const controller = new AbortController();
+    filesControllerRef.current = controller;
     setFilesLoading(true);
     setFilesError(null);
     try {
-      const res = await getProjectPrivateFiles(projectId);
-      setFiles(res?.data?.files || []);
+      const res = await getProjectPrivateFiles(targetProjectId, { signal: controller.signal });
+      if (
+        !isMountedRef.current ||
+        activeProjectIdRef.current !== targetProjectId ||
+        filesControllerRef.current !== controller
+      ) {
+        return;
+      }
+      setFiles(Array.isArray(res?.data?.files) ? res.data.files : []);
     } catch (err) {
+      if (
+        err?.name === 'AbortError' ||
+        !isMountedRef.current ||
+        activeProjectIdRef.current !== targetProjectId ||
+        filesControllerRef.current !== controller
+      ) {
+        return;
+      }
       setFilesError(err.message || 'Failed to retrieve private documents');
       setFiles([]);
     } finally {
-      setFilesLoading(false);
+      if (
+        isMountedRef.current &&
+        activeProjectIdRef.current === targetProjectId &&
+        filesControllerRef.current === controller
+      ) {
+        filesControllerRef.current = null;
+        setFilesLoading(false);
+      }
     }
-  }, [projectId, access?.canViewPrivateDocs]);
+  }, [projectId, isAuthenticated, access?.canViewPrivateDocs]);
 
-  // Synchronize access status
+  // Synchronize access status and reset all project-specific state on projectId/auth change
   useEffect(() => {
-    let ignore = false;
-    if (!projectId || !isAuthenticated) {
-      return;
+    let cancelled = false;
+    activeProjectIdRef.current = projectId;
+    accessControllerRef.current?.abort();
+    filesControllerRef.current?.abort();
+
+    const controller = new AbortController();
+    accessControllerRef.current = controller;
+
+    async function syncAccess() {
+      setAccess(null);
+      setAccessError(null);
+      setFiles([]);
+      setFilesError(null);
+      setFilesLoading(false);
+      setShowRequestForm(false);
+      setRequestLevel('view_private_docs');
+      setRequestPurpose('');
+      setSubmittingRequest(false);
+      setFormError(null);
+      setFormSuccess(null);
+      setDownloadingFileId(null);
+      setDownloadError(null);
+
+      if (!projectId || !isAuthenticated) {
+        setAccessLoading(false);
+        return;
+      }
+
+      setAccessLoading(true);
+      try {
+        const res = await getProjectAccessStatus(projectId, { signal: controller.signal });
+        if (cancelled || !isMountedRef.current || activeProjectIdRef.current !== projectId) {
+          return;
+        }
+        setAccess(res?.data?.access || null);
+        setAccessError(null);
+      } catch (err) {
+        if (
+          err?.name === 'AbortError' ||
+          cancelled ||
+          !isMountedRef.current ||
+          activeProjectIdRef.current !== projectId
+        ) {
+          return;
+        }
+        if (err.status !== 401) {
+          setAccessError(err.message || 'Failed to verify project access permissions');
+        }
+        setAccess(null);
+        setFiles([]);
+        setFilesError(null);
+      } finally {
+        if (accessControllerRef.current === controller) {
+          accessControllerRef.current = null;
+        }
+        if (!cancelled && isMountedRef.current && activeProjectIdRef.current === projectId) {
+          setAccessLoading(false);
+        }
+      }
     }
 
-    getProjectAccessStatus(projectId)
-      .then((res) => {
-        if (!ignore) {
-          setAccess(res?.data?.access || null);
-          setAccessError(null);
-        }
-      })
-      .catch((err) => {
-        if (!ignore) {
-          if (err.status !== 401) {
-            setAccessError(err.message || 'Failed to verify project access permissions');
-          }
-          setAccess(null);
-        }
-      })
-      .finally(() => {
-        if (!ignore) setAccessLoading(false);
-      });
+    syncAccess();
 
     return () => {
-      ignore = true;
+      cancelled = true;
+      controller.abort();
+      if (accessControllerRef.current === controller) {
+        accessControllerRef.current = null;
+      }
     };
   }, [projectId, isAuthenticated]);
 
-  // Synchronize private files list
+  // Synchronize private files list and clear stale files if authorization is lost
   useEffect(() => {
-    let ignore = false;
-    if (!projectId || !access?.canViewPrivateDocs) {
-      return;
+    let cancelled = false;
+    filesControllerRef.current?.abort();
+
+    const controller = new AbortController();
+    filesControllerRef.current = controller;
+
+    async function syncFiles() {
+      if (!projectId || !isAuthenticated || !access?.canViewPrivateDocs) {
+        setFiles([]);
+        setFilesError(null);
+        setFilesLoading(false);
+        return;
+      }
+
+      setFiles([]);
+      setFilesError(null);
+      setFilesLoading(true);
+      try {
+        const res = await getProjectPrivateFiles(projectId, { signal: controller.signal });
+        if (cancelled || !isMountedRef.current || activeProjectIdRef.current !== projectId) {
+          return;
+        }
+        setFiles(Array.isArray(res?.data?.files) ? res.data.files : []);
+        setFilesError(null);
+      } catch (err) {
+        if (
+          err?.name === 'AbortError' ||
+          cancelled ||
+          !isMountedRef.current ||
+          activeProjectIdRef.current !== projectId
+        ) {
+          return;
+        }
+        setFilesError(err.message || 'Failed to retrieve private documents');
+        setFiles([]);
+      } finally {
+        if (filesControllerRef.current === controller) {
+          filesControllerRef.current = null;
+        }
+        if (!cancelled && isMountedRef.current && activeProjectIdRef.current === projectId) {
+          setFilesLoading(false);
+        }
+      }
     }
 
-    getProjectPrivateFiles(projectId)
-      .then((res) => {
-        if (!ignore) {
-          setFiles(res?.data?.files || []);
-          setFilesError(null);
-        }
-      })
-      .catch((err) => {
-        if (!ignore) {
-          setFilesError(err.message || 'Failed to retrieve private documents');
-          setFiles([]);
-        }
-      })
-      .finally(() => {
-        if (!ignore) setFilesLoading(false);
-      });
+    syncFiles();
 
     return () => {
-      ignore = true;
+      cancelled = true;
+      controller.abort();
+      if (filesControllerRef.current === controller) {
+        filesControllerRef.current = null;
+      }
     };
-  }, [projectId, access?.canViewPrivateDocs]);
+  }, [projectId, isAuthenticated, access?.canViewPrivateDocs]);
 
   // Handle access request submission
   const handleSubmitRequest = async (e) => {
     e.preventDefault();
+    if (!allowAccessRequest) return;
+
+    const targetProjectId = projectId;
     setFormError(null);
     setFormSuccess(null);
 
@@ -182,19 +340,28 @@ export default function PrivateDocumentsSection({ projectId }) {
 
     setSubmittingRequest(true);
     try {
-      const res = await submitAccessRequest(projectId, {
+      const res = await submitAccessRequest(targetProjectId, {
         accessLevel: requestLevel,
         purpose: trimmedPurpose,
       });
+
+      if (!isMountedRef.current || activeProjectIdRef.current !== targetProjectId) {
+        return;
+      }
 
       setFormSuccess(res.message || 'Access request submitted successfully for faculty review.');
       setRequestPurpose('');
       setShowRequestForm(false);
       await refreshAccess();
     } catch (err) {
+      if (!isMountedRef.current || activeProjectIdRef.current !== targetProjectId) {
+        return;
+      }
       setFormError(err.message || 'Failed to submit access request. Please try again.');
     } finally {
-      setSubmittingRequest(false);
+      if (isMountedRef.current && activeProjectIdRef.current === targetProjectId) {
+        setSubmittingRequest(false);
+      }
     }
   };
 
@@ -205,11 +372,16 @@ export default function PrivateDocumentsSection({ projectId }) {
       return;
     }
 
+    const targetProjectId = projectId;
     setDownloadingFileId(file.id);
     setDownloadError(null);
 
     try {
-      const res = await downloadProjectPrivateFile(projectId, file.id);
+      const res = await downloadProjectPrivateFile(targetProjectId, file.id);
+      if (!isMountedRef.current || activeProjectIdRef.current !== targetProjectId) {
+        return;
+      }
+
       const downloadUrl = res?.data?.downloadUrl;
 
       if (!downloadUrl) {
@@ -226,9 +398,14 @@ export default function PrivateDocumentsSection({ projectId }) {
       link.click();
       document.body.removeChild(link);
     } catch (err) {
+      if (!isMountedRef.current || activeProjectIdRef.current !== targetProjectId) {
+        return;
+      }
       setDownloadError(err.message || 'Failed to generate secure download. The link may have expired.');
     } finally {
-      setDownloadingFileId(null);
+      if (isMountedRef.current && activeProjectIdRef.current === targetProjectId) {
+        setDownloadingFileId(null);
+      }
     }
   };
 
@@ -319,7 +496,7 @@ export default function PrivateDocumentsSection({ projectId }) {
       )}
 
       {/* STATE 3: Authorized User (Can View Documents) */}
-      {!accessLoading && isAuthenticated && access?.canViewPrivateDocs && (
+      {!accessLoading && !accessError && isAuthenticated && access?.canViewPrivateDocs && (
         <div className="authorized-docs-container">
           {/* Access context note */}
           <div className="access-info-bar">
@@ -330,13 +507,13 @@ export default function PrivateDocumentsSection({ projectId }) {
               </span>
             </div>
 
-            {access.expiresAt && (
+            {access.expiresAt && !Number.isNaN(new Date(access.expiresAt).getTime()) && (
               <span className="access-expiry-text">
                 Access valid until: {new Date(access.expiresAt).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
               </span>
             )}
 
-            {!access.canDownloadSchematicsAndCode && (
+            {allowAccessRequest && !access.canDownloadSchematicsAndCode && (
               <button
                 type="button"
                 className="btn-link-action"
@@ -418,7 +595,7 @@ export default function PrivateDocumentsSection({ projectId }) {
                         </span>
                         <span className="file-meta-sep">•</span>
                         <span className="file-meta-size">{formatFileSize(file.fileSizeBytes)}</span>
-                        {file.uploadedAt && (
+                        {file.uploadedAt && !Number.isNaN(new Date(file.uploadedAt).getTime()) && (
                           <>
                             <span className="file-meta-sep">•</span>
                             <span className="file-meta-date">
@@ -469,10 +646,23 @@ export default function PrivateDocumentsSection({ projectId }) {
       )}
 
       {/* STATE 4: Authenticated User (Not Authorized to View Documents) */}
-      {!accessLoading && isAuthenticated && !access?.canViewPrivateDocs && (
+      {!accessLoading && !accessError && isAuthenticated && !access?.canViewPrivateDocs && (
         <div className="unauthorized-access-box">
-          {/* Sub-state: Pending Request */}
-          {access?.activeRequest?.status === 'pending' ? (
+          {!allowAccessRequest ? (
+            <div className="access-gate-card" role="status">
+              <div className="access-gate-icon" aria-hidden="true">
+                <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+                  <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+                </svg>
+              </div>
+              <div className="access-gate-content">
+                <h3 className="access-gate-title">Restricted Technical Assets</h3>
+                <p className="access-gate-text">
+                  Private engineering documents for this submission are only visible to assigned faculty guides, project contributors, or administrators.
+                </p>
+              </div>
+            </div>
+          ) : access?.activeRequest?.status === 'pending' ? (
             <div className="access-status-card status-pending-card">
               <div className="access-card-header">
                 <span className="status-badge-pending">⏳ Access Request Under Evaluation</span>
@@ -599,7 +789,7 @@ export default function PrivateDocumentsSection({ projectId }) {
       )}
 
       {/* ACCESS REQUEST MODAL / INLINE FORM */}
-      {showRequestForm && (
+      {allowAccessRequest && showRequestForm && (
         <div className="modal-backdrop" role="dialog" aria-modal="true" aria-labelledby="modal-request-title">
           <div className="modal-card">
             <div className="modal-header">

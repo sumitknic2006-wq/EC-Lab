@@ -37,15 +37,15 @@ export default function Footer() {
               Repository
             </div>
             <div className="pe-footer-col-links">
-              <a href="#projects" className="pe-footer-link">
+              <Link to="/#projects" className="pe-footer-link">
                 All Projects
-              </a>
-              <a href="#workflow" className="pe-footer-link">
+              </Link>
+              <Link to="/#workflow" className="pe-footer-link">
                 The Workflow
-              </a>
-              <a href="#capabilities" className="pe-footer-link">
+              </Link>
+              <Link to="/#capabilities" className="pe-footer-link">
                 Capabilities
-              </a>
+              </Link>
             </div>
           </div>
 
@@ -56,11 +56,11 @@ export default function Footer() {
             </div>
             <div className="pe-footer-col-links">
               <Link to="/verify/demo-tag" className="pe-footer-link">
-                NFC Tag Demo
+                QR Verification Demo
               </Link>
-              <a href="#projects" className="pe-footer-link">
-                QR Code Scanner
-              </a>
+              <Link to="/#projects" className="pe-footer-link">
+                Verified QR Registry
+              </Link>
               <Link to="/signup" className="pe-footer-link">
                 Student Access
               </Link>

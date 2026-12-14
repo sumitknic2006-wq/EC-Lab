@@ -59,6 +59,7 @@ export function validateTestMongoUri(uri) {
   }
 
   const prohibitedDbNames = new Set([
+    'eclab',
     'ec-lab',
     'ec-lab-production',
     'production',

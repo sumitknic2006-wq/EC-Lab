@@ -563,7 +563,7 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
           <Link to="/" className="breadcrumb-crumb">Home</Link>
           <span className="breadcrumb-separator" aria-hidden="true">/</span>
           <span className="breadcrumb-current" aria-current="page">
-            Physical QR/NFC Verification
+            Physical QR Verification
           </span>
         </nav>
 
@@ -614,7 +614,7 @@ export default function ProjectVerificationPage({ identifier, mode = 'demo' }) {
                   <path d="M12 17v4" />
                 </svg>
               </div>
-              <h3 className="vfy-step-title">Scan QR / Tap NFC</h3>
+              <h3 className="vfy-step-title">Scan Workbench QR Code</h3>
               <p className="vfy-step-desc">
                 The visitor approaches the physical prototype in the laboratory. They scan the workbench QR code
                 with any standard mobile device camera—no custom application install required.

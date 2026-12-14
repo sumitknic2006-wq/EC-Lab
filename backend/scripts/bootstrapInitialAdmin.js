@@ -336,7 +336,11 @@ export function validateBootstrapDatabaseSafety(env = process.env) {
   const trimmedUri = uri.trim();
 
   if (nodeEnv === 'test') {
-    validateTestMongoUri(trimmedUri);
+    try {
+      validateTestMongoUri(trimmedUri);
+    } catch (err) {
+      throw new BootstrapError('TEST_DB_ISOLATION_VIOLATION', err.message);
+    }
     const target = classifyMongoUriTarget(trimmedUri);
 
     if (!target.isLocal) {

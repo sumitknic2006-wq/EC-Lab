@@ -3,6 +3,7 @@ import { Link } from '../routes/router';
 import { useRouter } from '../routes/useRouter';
 import { useAuth } from '../context/useAuth';
 import { getReviewQueue, reviewProject } from '../services/api';
+import PrivateDocumentsSection from '../components/projects/PrivateDocumentsSection';
 
 /**
  * Status presentation mapping for review lifecycle
@@ -777,6 +778,13 @@ export default function ReviewDashboardPage() {
                     )}
                   </div>
                 )}
+
+                {/* Confidential Technical Assets & Private Documents Viewer */}
+                <PrivateDocumentsSection
+                  key={selectedProject.id}
+                  projectId={selectedProject.id}
+                  allowAccessRequest={false}
+                />
 
                 {/* Action Decision Console */}
                 <div className="review-action-console">
