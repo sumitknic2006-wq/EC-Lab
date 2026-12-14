@@ -4653,6 +4653,27 @@ body {
   .review-detail-card {
     padding: 1.5rem;
   }
+  .review-detail-card .private-docs-section {
+    padding: 1rem;
+  }
+  .review-detail-card .private-docs-section .private-file-card {
+    flex-direction: column;
+    align-items: stretch;
+    padding: 0.875rem;
+  }
+  .review-detail-card .private-docs-section .file-card-title,
+  .review-detail-card .private-docs-section .file-meta-name {
+    max-width: 100%;
+  }
+  .review-detail-card .private-docs-section .file-card-action {
+    display: flex;
+    justify-content: stretch;
+    width: 100%;
+  }
+  .review-detail-card .private-docs-section .btn-download-file {
+    width: 100%;
+    justify-content: center;
+  }
   .review-detail-header {
     flex-direction: column;
     align-items: flex-start;
@@ -4738,6 +4759,25 @@ body {
 .private-docs-section {
   position: relative;
   overflow: hidden;
+}
+
+/* Narrowly scoped embedded framing inside Review Dashboard detail panel */
+.review-detail-card .private-docs-section {
+  background: var(--bg-elevated);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-md);
+  padding: 1.35rem 1.5rem;
+  box-shadow: none;
+}
+
+.review-detail-card .private-docs-section .detail-card-heading {
+  font-size: 1.15rem;
+  margin-bottom: 0.35rem;
+}
+
+.review-detail-card .private-docs-section .detail-card-desc {
+  font-size: 0.85rem;
+  margin-bottom: 0;
 }
 
 .badge-access-granted {

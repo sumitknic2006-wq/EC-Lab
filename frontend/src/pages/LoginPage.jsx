@@ -158,11 +158,11 @@ export default function LoginPage() {
       {/* Microsoft-style Page Footer */}
       <div className="ms-page-footer">
         <div className="ms-footer-links">
-          <a href="#workflow" className="ms-footer-link">Institutional Access</a>
+          <Link to="/#workflow" className="ms-footer-link">Institutional Access</Link>
           <span className="ms-footer-dot">•</span>
-          <a href="#capabilities" className="ms-footer-link">Terms of Use</a>
+          <Link to="/#capabilities" className="ms-footer-link">Terms of Use</Link>
           <span className="ms-footer-dot">•</span>
-          <a href="#projects" className="ms-footer-link">Privacy &amp; Security</a>
+          <Link to="/#projects" className="ms-footer-link">Privacy &amp; Security</Link>
         </div>
         <p className="ms-footer-disclaimer">
           Use private browsing if this is not your personal laboratory workstation.

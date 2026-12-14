@@ -259,6 +259,7 @@ async function runTests() {
       },
     ]);
 
+    const guestClient = new CookieHttpClient(baseUrl, 'guest-cli');
     const adminClient = new CookieHttpClient(baseUrl, 'admin-cli');
     const studentClient = new CookieHttpClient(baseUrl, 'student-cli');
     const teamClient = new CookieHttpClient(baseUrl, 'team-cli');
@@ -460,8 +461,95 @@ async function runTests() {
     assert(
       facBAccessStatus.status === 200 &&
         facBAccessStatus.body.data.access.isAuthorized === false &&
-        facBAccessStatus.body.data.access.canDownloadSchematicsAndCode === false,
-      'Same-name Faculty B has zero inherent private file/download permission'
+        facBAccessStatus.body.data.access.canDownloadSchematicsAndCode === false &&
+        facBAccessStatus.body.data.access.reason === 'project_not_approved',
+      'Same-name Faculty B has zero inherent private file/download permission on submitted project'
+    );
+
+    // Pre-approval (submitted) private document authorization for reviewers vs non-members vs guests
+    const facASubmittedStatus = await facultyAClient.request(
+      `/api/v1/projects/${projectAId}/access-status`
+    );
+    assert(
+      facASubmittedStatus.status === 200 &&
+        facASubmittedStatus.body.data.access.canViewPrivateDocs === true &&
+        facASubmittedStatus.body.data.access.canDownloadSchematicsAndCode === true &&
+        facASubmittedStatus.body.data.access.reason === 'faculty_guide',
+      'Assigned Faculty A has DOWNLOAD_ALL faculty_guide access while project is submitted'
+    );
+
+    const facASubmittedFiles = await facultyAClient.request(`/api/v1/projects/${projectAId}/files`);
+    assert(
+      facASubmittedFiles.status === 200 &&
+        facASubmittedFiles.body.data.files.length === 1 &&
+        facASubmittedFiles.body.data.files[0].storageKey === undefined,
+      'Assigned Faculty A accesses private file list on submitted project without storageKey leak (200)'
+    );
+    const submittedFileId = facASubmittedFiles.body.data.files[0].id;
+
+    const facASubmittedDownload = await facultyAClient.request(
+      `/api/v1/projects/${projectAId}/files/${submittedFileId}/download`
+    );
+    assert(
+      facASubmittedDownload.status === 200 &&
+        typeof facASubmittedDownload.body?.data?.downloadUrl === 'string' &&
+        facASubmittedDownload.body?.data?.expiresInSeconds === 300 &&
+        facASubmittedDownload.body?.data?.file?.storageKey === undefined,
+      'Assigned Faculty A downloads private file on submitted project (200, 300s expiry)'
+    );
+
+    const [
+      adminSubmittedStatus,
+      adminSubmittedFiles,
+      adminSubmittedDownload,
+      facBSubmittedDownload,
+      extSubmittedStatus,
+      extSubmittedFiles,
+      extSubmittedDownload,
+      guestSubmittedStatus,
+      guestSubmittedFiles,
+      guestSubmittedDownload,
+    ] = await Promise.all([
+      adminClient.request(`/api/v1/projects/${projectAId}/access-status`),
+      adminClient.request(`/api/v1/projects/${projectAId}/files`),
+      adminClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+      facultyBClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+      requesterClient.request(`/api/v1/projects/${projectAId}/access-status`),
+      requesterClient.request(`/api/v1/projects/${projectAId}/files`),
+      requesterClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+      guestClient.request(`/api/v1/projects/${projectAId}/access-status`),
+      guestClient.request(`/api/v1/projects/${projectAId}/files`),
+      guestClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+    ]);
+
+    assert(
+      adminSubmittedStatus.status === 200 &&
+        adminSubmittedStatus.body.data.access.canDownloadSchematicsAndCode === true &&
+        adminSubmittedStatus.body.data.access.reason === 'admin' &&
+        adminSubmittedFiles.status === 200 &&
+        adminSubmittedFiles.body.data.files.length === 1 &&
+        adminSubmittedDownload.status === 200 &&
+        adminSubmittedDownload.body.data.expiresInSeconds === 300 &&
+        adminSubmittedDownload.body.data.file?.storageKey === undefined,
+      'Admin has full private access-status, file list, and download on non-self submitted project (200)'
+    );
+    assert(
+      facBSubmittedDownload.status === 403,
+      'Same-name Faculty B is denied private file download on submitted project (403)'
+    );
+    assert(
+      extSubmittedStatus.status === 200 &&
+        extSubmittedStatus.body.data.access.isAuthorized === false &&
+        extSubmittedStatus.body.data.access.reason === 'project_not_approved' &&
+        extSubmittedFiles.status === 403 &&
+        extSubmittedDownload.status === 403,
+      'Non-member external student is denied private list and download on submitted project (403)'
+    );
+    assert(
+      guestSubmittedStatus.status === 401 &&
+        guestSubmittedFiles.status === 401 &&
+        guestSubmittedDownload.status === 401,
+      'Unauthenticated guest is rejected (401) across access-status, files, and download on submitted project'
     );
 
     // Assigned Faculty A retains queue, review transitions, and private access
@@ -491,6 +579,134 @@ async function runTests() {
       facAUnderReviewRes.status === 200 &&
         facAUnderReviewRes.body.data.project.status === 'under_review',
       'Assigned Faculty A transitions Project A submitted -> under_review'
+    );
+
+    // Pre-approval (under_review) private document authorization for reviewers vs non-members vs guests
+    const [
+      facAUnderReviewStatus,
+      facAUnderReviewFiles,
+      facAUnderReviewDownload,
+      adminUnderReviewStatus,
+      adminUnderReviewFiles,
+      adminUnderReviewDownload,
+      facBUnderReviewFiles,
+      facBUnderReviewDownload,
+      extUnderReviewFiles,
+      extUnderReviewDownload,
+      guestUnderReviewFiles,
+      guestUnderReviewDownload,
+    ] = await Promise.all([
+      facultyAClient.request(`/api/v1/projects/${projectAId}/access-status`),
+      facultyAClient.request(`/api/v1/projects/${projectAId}/files`),
+      facultyAClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+      adminClient.request(`/api/v1/projects/${projectAId}/access-status`),
+      adminClient.request(`/api/v1/projects/${projectAId}/files`),
+      adminClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+      facultyBClient.request(`/api/v1/projects/${projectAId}/files`),
+      facultyBClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+      requesterClient.request(`/api/v1/projects/${projectAId}/files`),
+      requesterClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+      guestClient.request(`/api/v1/projects/${projectAId}/files`),
+      guestClient.request(`/api/v1/projects/${projectAId}/files/${submittedFileId}/download`),
+    ]);
+
+    assert(
+      facAUnderReviewStatus.status === 200 &&
+        facAUnderReviewStatus.body.data.access.canDownloadSchematicsAndCode === true &&
+        facAUnderReviewStatus.body.data.access.reason === 'faculty_guide' &&
+        facAUnderReviewFiles.status === 200 &&
+        facAUnderReviewFiles.body.data.files.length === 1 &&
+        facAUnderReviewDownload.status === 200 &&
+        facAUnderReviewDownload.body.data.expiresInSeconds === 300 &&
+        facAUnderReviewDownload.body.data.file?.storageKey === undefined,
+      'Assigned Faculty A accesses private file list and download while project is under_review (200)'
+    );
+    assert(
+      adminUnderReviewStatus.status === 200 &&
+        adminUnderReviewStatus.body.data.access.reason === 'admin' &&
+        adminUnderReviewFiles.status === 200 &&
+        adminUnderReviewDownload.status === 200 &&
+        adminUnderReviewDownload.body.data.expiresInSeconds === 300,
+      'Admin accesses private file list and download while non-self project is under_review (200)'
+    );
+    assert(
+      facBUnderReviewFiles.status === 403 &&
+        facBUnderReviewDownload.status === 403 &&
+        extUnderReviewFiles.status === 403 &&
+        extUnderReviewDownload.status === 403 &&
+        guestUnderReviewFiles.status === 401 &&
+        guestUnderReviewDownload.status === 401,
+      'Unassigned same-name Faculty B (403), non-member Student (403), and Guest (401) remain blocked during under_review'
+    );
+
+    // Self-review restrictions remain intact even for assigned Faculty or Admin on own submission
+    const [facSelfProject, adminSelfProject] = await Project.create([
+      {
+        title: 'Faculty Self Submission Guard Project',
+        slug: `fac-self-${RUN_ID}`,
+        academicYear: '2025-2026',
+        semester: 7,
+        department: 'Electronics & Communication Engineering',
+        laboratory: 'Embedded Systems Lab',
+        qrCodeIdentifier: `ECLAB-2026-FS-${RUN_ID.slice(-4)}`,
+        summary: 'Self-submitted faculty record to validate review exclusion.',
+        abstract: 'Verifies that an assigned faculty guide cannot review their own submitted project.',
+        category: 'Embedded Systems',
+        submittedBy: facultyA._id,
+        status: 'submitted',
+        facultyGuides: [
+          {
+            faculty: facultyA._id,
+            name: facultyA.name,
+            designation: facultyA.designation,
+            department: facultyA.department,
+          },
+        ],
+      },
+      {
+        title: 'Admin Self Submission Guard Project',
+        slug: `adm-self-${RUN_ID}`,
+        academicYear: '2025-2026',
+        semester: 7,
+        department: 'Administration',
+        laboratory: 'Embedded Systems Lab',
+        qrCodeIdentifier: `ECLAB-2026-AS-${RUN_ID.slice(-4)}`,
+        summary: 'Self-submitted admin record to validate review exclusion.',
+        abstract: 'Verifies that an administrator cannot review their own submitted project.',
+        category: 'Embedded Systems',
+        submittedBy: adminUser._id,
+        status: 'submitted',
+        facultyGuides: [
+          {
+            faculty: facultyA._id,
+            name: facultyA.name,
+            designation: facultyA.designation,
+            department: facultyA.department,
+          },
+        ],
+      },
+    ]);
+
+    const [facASelfQueueRes, facASelfReviewRes, adminSelfQueueRes, adminSelfReviewRes] =
+      await Promise.all([
+        facultyAClient.request('/api/v1/projects/review-queue?status=all'),
+        facultyAClient.request(`/api/v1/projects/${facSelfProject._id}/review`, {
+          method: 'PATCH',
+          body: { status: 'under_review' },
+        }),
+        adminClient.request('/api/v1/projects/review-queue?status=all'),
+        adminClient.request(`/api/v1/projects/${adminSelfProject._id}/review`, {
+          method: 'PATCH',
+          body: { status: 'under_review' },
+        }),
+      ]);
+
+    assert(
+      !facASelfQueueRes.body.data.projects.some((p) => p.id === String(facSelfProject._id)) &&
+        facASelfReviewRes.status === 403 &&
+        !adminSelfQueueRes.body.data.projects.some((p) => p.id === String(adminSelfProject._id)) &&
+        adminSelfReviewRes.status === 403,
+      'Self-review restriction excludes own submissions from queue and rejects PATCH review with 403 for both Faculty and Admin'
     );
 
     const facAApproveRes = await facultyAClient.request(
