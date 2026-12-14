@@ -24,6 +24,7 @@
 import crypto from 'crypto';
 import http from 'http';
 import https from 'https';
+import { spawnSync } from 'child_process';
 import bcrypt from 'bcryptjs';
 import mongoose from 'mongoose';
 import {
@@ -36,6 +37,7 @@ import {
 export const ALLOWED_TEST_BUCKET = 'eclab-test-isolated-storage-ap2';
 export const PROHIBITED_PROD_BUCKET = 'ec-lab-private-storage-2026';
 export const REQUIRED_REGION = 'ap-southeast-2';
+export const EXPECTED_AWS_ARN = 'arn:aws:iam::319759856086:user/ec-lab-smoke-test-runner';
 export const EPHEMERAL_DB_REGEX = /^eclab_s3_smoke_test_[0-9]+_[0-9a-f]{8}$/;
 
 const RESERVED_DB_BLOCKLIST = new Set([
@@ -84,9 +86,13 @@ export function validateIsolatedSmokeEnv(env = process.env) {
     );
   }
 
-  if (!env.AWS_ACCESS_KEY_ID?.trim() || !env.AWS_SECRET_ACCESS_KEY?.trim()) {
+  const hasExplicitKeys = Boolean(
+    env.AWS_ACCESS_KEY_ID?.trim() && env.AWS_SECRET_ACCESS_KEY?.trim()
+  );
+  const hasProfile = Boolean(env.AWS_PROFILE?.trim());
+  if (!hasExplicitKeys && !hasProfile) {
     throw new Error(
-      '[SAFETY ABORT] Explicit test AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required.'
+      '[SAFETY ABORT] Either AWS_PROFILE or explicit AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY are required.'
     );
   }
 
@@ -127,6 +133,72 @@ export function validateIsolatedSmokeEnv(env = process.env) {
     region,
     dbName,
     mongoUri,
+  };
+}
+
+/**
+ * Verifies AWS caller identity fail-closed via STS for BOTH credential modes
+ * (explicit key env vars or AWS_PROFILE shared credentials) before any S3 calls.
+ * Never prints secrets or credential values in thrown errors.
+ */
+export function verifyExpectedAwsIdentity({ env = process.env, stsRunner = spawnSync } = {}) {
+  const hasExplicitKeys = Boolean(
+    env.AWS_ACCESS_KEY_ID?.trim() && env.AWS_SECRET_ACCESS_KEY?.trim()
+  );
+  const profileName = (env.AWS_PROFILE || '').trim();
+
+  if (!hasExplicitKeys && !profileName) {
+    throw new Error(
+      '[SAFETY ABORT] AWS STS verification failed: neither explicit keys nor AWS_PROFILE provided.'
+    );
+  }
+
+  const args = ['sts', 'get-caller-identity', '--output', 'json'];
+  const cleanEnv = {
+    PATH: env.PATH || process.env.PATH || '',
+    HOME: env.HOME || process.env.HOME || '',
+    AWS_REGION: REQUIRED_REGION,
+  };
+
+  if (hasExplicitKeys) {
+    cleanEnv.AWS_ACCESS_KEY_ID = env.AWS_ACCESS_KEY_ID.trim();
+    cleanEnv.AWS_SECRET_ACCESS_KEY = env.AWS_SECRET_ACCESS_KEY.trim();
+    if (env.AWS_SESSION_TOKEN?.trim()) {
+      cleanEnv.AWS_SESSION_TOKEN = env.AWS_SESSION_TOKEN.trim();
+    }
+  } else {
+    args.push('--profile', profileName);
+    cleanEnv.AWS_PROFILE = profileName;
+    if (env.AWS_CONFIG_FILE) cleanEnv.AWS_CONFIG_FILE = env.AWS_CONFIG_FILE;
+    if (env.AWS_SHARED_CREDENTIALS_FILE) {
+      cleanEnv.AWS_SHARED_CREDENTIALS_FILE = env.AWS_SHARED_CREDENTIALS_FILE;
+    }
+  }
+
+  const result = stsRunner('aws', args, { encoding: 'utf8', env: cleanEnv });
+  if (!result || result.error || result.status !== 0) {
+    throw new Error(
+      `[SAFETY ABORT] AWS STS identity verification failed (exit ${result?.status ?? 'error'}).`
+    );
+  }
+
+  let parsed;
+  try {
+    parsed = JSON.parse(result.stdout || '');
+  } catch {
+    throw new Error('[SAFETY ABORT] AWS STS returned malformed JSON response.');
+  }
+
+  const actualArn = String(parsed?.Arn || '').trim();
+  if (actualArn !== EXPECTED_AWS_ARN) {
+    throw new Error(
+      `[SAFETY ABORT] Unexpected AWS principal "${actualArn || 'missing'}"; exact ARN "${EXPECTED_AWS_ARN}" required.`
+    );
+  }
+
+  return {
+    arn: actualArn,
+    mode: hasExplicitKeys ? 'explicit_keys' : 'aws_profile',
   };
 }
 
@@ -171,13 +243,24 @@ function runGuardSelfTests() {
   const valid = validateIsolatedSmokeEnv(validBase);
   check(valid.bucket === ALLOWED_TEST_BUCKET && valid.region === REQUIRED_REGION, 'Accepts strict isolated config');
 
+  const validProfile = validateIsolatedSmokeEnv({
+    ...validBase,
+    AWS_ACCESS_KEY_ID: '',
+    AWS_SECRET_ACCESS_KEY: '',
+    AWS_PROFILE: 'ec-lab-s3-test',
+  });
+  check(
+    validProfile.bucket === ALLOWED_TEST_BUCKET && validProfile.region === REQUIRED_REGION,
+    'Accepts AWS_PROFILE shared credentials provider without raw key env vars'
+  );
+
   const rejectCases = [
     [{ AWS_S3_BUCKET_NAME: PROHIBITED_PROD_BUCKET }, 'Prohibited production bucket', 'Explicitly rejects ec-lab-private-storage-2026'],
     [{ AWS_S3_BUCKET_NAME: 'some-other-bucket' }, 'not allowlisted', 'Rejects any non-allowlisted bucket name'],
     [{ AWS_REGION: 'us-east-1' }, REQUIRED_REGION, 'Rejects non-ap-southeast-2 region'],
     [{ NODE_ENV: 'production' }, 'NODE_ENV', 'Rejects NODE_ENV !== test'],
     [{ AWS_S3_MOCK: 'true' }, 'AWS_S3_MOCK', 'Rejects AWS_S3_MOCK=true'],
-    [{ AWS_SECRET_ACCESS_KEY: '' }, 'AWS_ACCESS_KEY_ID', 'Rejects missing AWS credentials without secret exposure'],
+    [{ AWS_SECRET_ACCESS_KEY: '' }, 'AWS_PROFILE', 'Rejects missing AWS credentials without secret exposure'],
     [{ MONGODB_URI: 'mongodb+srv://user:pass@cluster0.mongodb.net/eclab' }, '127.0.0.1', 'Rejects MongoDB Atlas SRV URI'],
     [{ MONGODB_URI: 'mongodb://127.0.0.1:27017/eclab' }, 'prohibited', 'Rejects production DB name "eclab"'],
   ];
@@ -190,6 +273,68 @@ function runGuardSelfTests() {
     );
     check(!errMsg.includes(validBase.AWS_SECRET_ACCESS_KEY), label);
   }
+
+  // Unified STS ARN enforcement tests (explicit keys mode & AWS_PROFILE mode)
+  const stsOkRunner = (arn) => () => ({
+    status: 0,
+    stdout: JSON.stringify({ Arn: arn }),
+  });
+
+  const explicitId = verifyExpectedAwsIdentity({
+    env: validBase,
+    stsRunner: (_cmd, args, opts) => {
+      if (args.includes('--profile') || !opts.env.AWS_ACCESS_KEY_ID || !opts.env.AWS_SECRET_ACCESS_KEY) {
+        throw new Error('Explicit key mode unexpectedly passed --profile or dropped keys');
+      }
+      return { status: 0, stdout: JSON.stringify({ Arn: EXPECTED_AWS_ARN }) };
+    },
+  });
+  check(explicitId.arn === EXPECTED_AWS_ARN && explicitId.mode === 'explicit_keys', 'STS accepts exact ARN in explicit-keys mode');
+
+  const profileEnv = {
+    ...validBase,
+    AWS_ACCESS_KEY_ID: '',
+    AWS_SECRET_ACCESS_KEY: '',
+    AWS_PROFILE: 'ec-lab-s3-test',
+  };
+  const profileId = verifyExpectedAwsIdentity({
+    env: profileEnv,
+    stsRunner: (_cmd, args, opts) => {
+      if (!args.includes('--profile') || !args.includes('ec-lab-s3-test') || opts.env.AWS_ACCESS_KEY_ID) {
+        throw new Error('Profile mode did not pass --profile cleanly');
+      }
+      return { status: 0, stdout: JSON.stringify({ Arn: EXPECTED_AWS_ARN }) };
+    },
+  });
+  check(profileId.arn === EXPECTED_AWS_ARN && profileId.mode === 'aws_profile', 'STS accepts exact ARN in AWS_PROFILE mode');
+
+  const wrongPrincipals = [
+    [validBase, 'arn:aws:iam::319759856086:user/ec-lab-test-runner', 'Rejects wrong principal ec-lab-test-runner in explicit-keys mode'],
+    [profileEnv, 'arn:aws:iam::319759856086:user/ec-lab-backup-uploader', 'Rejects wrong principal ec-lab-backup-uploader in AWS_PROFILE mode'],
+    [validBase, 'arn:aws:iam::999999999999:user/ec-lab-smoke-test-runner', 'Rejects unexpected AWS account ID'],
+  ];
+  for (const [envObj, wrongArn, label] of wrongPrincipals) {
+    const errMsg = assertThrowsWith(
+      () => verifyExpectedAwsIdentity({ env: envObj, stsRunner: stsOkRunner(wrongArn) }),
+      'Unexpected AWS principal',
+      label
+    );
+    check(!errMsg.includes(validBase.AWS_SECRET_ACCESS_KEY), label);
+  }
+
+  const stsFailErr = assertThrowsWith(
+    () => verifyExpectedAwsIdentity({ env: validBase, stsRunner: () => ({ status: 253, stderr: 'NoCredentials' }) }),
+    'AWS STS identity verification failed',
+    'Fails closed when STS CLI is unavailable or credentials fail'
+  );
+  check(!stsFailErr.includes(validBase.AWS_SECRET_ACCESS_KEY), 'STS unavailability fails closed without leaking secret');
+
+  const stsBadJsonErr = assertThrowsWith(
+    () => verifyExpectedAwsIdentity({ env: profileEnv, stsRunner: () => ({ status: 0, stdout: 'not-json' }) }),
+    'malformed JSON',
+    'Fails closed on malformed STS JSON output'
+  );
+  check(!stsBadJsonErr.includes(validBase.AWS_SECRET_ACCESS_KEY), 'Malformed STS JSON fails closed cleanly');
 
   console.log(`\nIsolated S3 Smoke Guard Self-Tests: ${passed}/${passed} passed.`);
 }
@@ -345,6 +490,28 @@ async function runLiveSmokeTest() {
   }
 
   const envConfig = validateIsolatedSmokeEnv(process.env);
+
+  // Enforce exact STS caller ARN for BOTH explicit-key and AWS_PROFILE credential modes
+  verifyExpectedAwsIdentity({ env: process.env });
+
+  // Resolve shared credentials in memory when raw key env vars are omitted
+  if (!process.env.AWS_ACCESS_KEY_ID?.trim() || !process.env.AWS_SECRET_ACCESS_KEY?.trim()) {
+    process.env.AWS_SDK_LOAD_CONFIG = '1';
+    const profileS3 = new S3Client({ region: REQUIRED_REGION });
+    try {
+      const resolvedCreds = await profileS3.config.credentials();
+      if (!resolvedCreds?.accessKeyId || !resolvedCreds?.secretAccessKey) {
+        throw new Error('[SAFETY ABORT] AWS SDK shared credential provider returned empty credentials.');
+      }
+      process.env.AWS_ACCESS_KEY_ID = resolvedCreds.accessKeyId;
+      process.env.AWS_SECRET_ACCESS_KEY = resolvedCreds.secretAccessKey;
+      if (resolvedCreds.sessionToken) {
+        process.env.AWS_SESSION_TOKEN = resolvedCreds.sessionToken;
+      }
+    } finally {
+      profileS3.destroy();
+    }
+  }
 
   const { default: connectDB, validateTestMongoUri } = await import('../src/config/db.js');
   validateTestMongoUri(envConfig.mongoUri);
@@ -624,6 +791,25 @@ async function runLiveSmokeTest() {
     );
     assertCheck(extFiles.status === 403 && extDl.status === 403, 'External student denied list and download (403)');
 
+    const preApproveViewFiles = await viewClient.request(`/api/v1/projects/${testProject._id}/files`);
+    assertCheck(
+      preApproveViewFiles.status === 403 && preApproveViewFiles.data?.reason === 'project_not_approved',
+      'External view-only grantee blocked before project approval (403 project_not_approved)'
+    );
+
+    const underReviewRes = await facultyClient.request(`/api/v1/projects/${testProject._id}/review`, {
+      method: 'PATCH',
+      body: { status: 'under_review' },
+    });
+    const approveRes = await facultyClient.request(`/api/v1/projects/${testProject._id}/review`, {
+      method: 'PATCH',
+      body: { status: 'approved' },
+    });
+    assertCheck(
+      underReviewRes.status === 200 && approveRes.status === 200,
+      'Assigned faculty transitioned smoke fixture submitted -> under_review -> approved'
+    );
+
     const viewFiles = await viewClient.request(`/api/v1/projects/${testProject._id}/files`);
     const viewDl = await viewClient.request(
       `/api/v1/projects/${testProject._id}/files/${uploadedFileId}/download`
@@ -632,7 +818,7 @@ async function runLiveSmokeTest() {
       viewFiles.status === 200 &&
         viewDl.status === 403 &&
         viewDl.data?.reason === 'insufficient_access_level',
-      'View-only grantee can list files (200) but is denied download (403 insufficient_access_level)'
+      'View-only grantee can list files (200) on approved project but is denied download (403 insufficient_access_level)'
     );
 
     const facUpload = await facultyClient.request(`/api/v1/projects/${testProject._id}/files`, {
