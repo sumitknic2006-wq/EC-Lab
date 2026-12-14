@@ -1,6 +1,7 @@
 import 'dotenv/config';
 import express from 'express';
 import cors from 'cors';
+import helmet from 'helmet';
 import session from 'express-session';
 import MongoStore from 'connect-mongo';
 import mongoose from 'mongoose';
@@ -12,6 +13,7 @@ import adminRoutes from './routes/adminRoutes.js';
 import facultyRoutes from './routes/facultyRoutes.js';
 
 import { generalLimiter } from './middlewares/rateLimiter.js';
+import { requestLogger } from './middlewares/requestLogger.js';
 import { clientPromise } from './config/db.js';
 import { BootstrapController } from './utils/phase7b2a/index.js';
 import { getCookieOptions } from './utils/cookieOptions.js';
@@ -35,6 +37,26 @@ app.disable('x-powered-by');
 if (process.env.NODE_ENV === 'production' || process.env.TRUST_PROXY === '1') {
   app.set('trust proxy', 1);
 }
+
+// Sanitized HTTP request/access logging (correlation ID + normalized route only)
+app.use(requestLogger);
+
+// Conservative HTTP security headers compatible with cross-origin frontend, QR SVG/PNG rendering, and S3 presigned downloads
+app.use(
+  helmet({
+    contentSecurityPolicy: {
+      directives: {
+        defaultSrc: ["'none'"],
+        frameAncestors: ["'none'"],
+        baseUri: ["'none'"],
+        formAction: ["'none'"],
+      },
+    },
+    crossOriginResourcePolicy: { policy: 'cross-origin' },
+    referrerPolicy: { policy: 'no-referrer' },
+    xFrameOptions: { action: 'deny' },
+  })
+);
 
 // Configure CORS for allowed client origins with credentials enabled
 function normalizeOriginEntry(rawOrigin) {
@@ -165,6 +187,26 @@ app.get('/api/v1/health', (req, res) => {
   res.status(200).json({
     status: 'ok',
     message: 'EC LAB API is running',
+    timestamp: new Date().toISOString(),
+  });
+});
+
+// MongoDB-aware readiness check endpoint (reports database readiness without leaking connection internals)
+app.get('/api/v1/ready', (req, res) => {
+  const isDatabaseReady = mongoose.connection.readyState === 1;
+  if (!isDatabaseReady) {
+    return res.status(503).json({
+      status: 'error',
+      ready: false,
+      database: 'unavailable',
+      timestamp: new Date().toISOString(),
+    });
+  }
+
+  return res.status(200).json({
+    status: 'ok',
+    ready: true,
+    database: 'connected',
     timestamp: new Date().toISOString(),
   });
 });

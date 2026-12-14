@@ -6,6 +6,7 @@
   "scripts": {
     "test": "echo \"Error: no test specified\" && exit 1",
     "test:safe": "node scripts/runSafeRegression.js",
+    "test:phase2a": "NODE_ENV=test node scripts/testPhase2AHardening.js",
     "test:phase7b2a:offline": "node scripts/testPhase7B2AHarnessOffline.js",
     "test:bootstrap:admin": "NODE_ENV=test node scripts/testInitialAdminBootstrap.js",
     "test:faculty:api": "NODE_ENV=test node scripts/testFacultyProvisioningApi.js",
@@ -32,6 +33,7 @@
     "express-rate-limit": "^8.7.1",
     "express-session": "^1.19.0",
     "file-type": "^22.3.0",
+    "helmet": "^9.0.0",
     "mongoose": "^9.11.4",
     "multer": "^2.5.0",
     "qrcode": "^1.5.4"

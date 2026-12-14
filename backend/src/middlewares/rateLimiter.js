@@ -25,8 +25,15 @@ export const authLimiter = rateLimit({
 });
 
 /**
+ * Returns true only for liveness and readiness probe paths exempt from general rate limiting.
+ */
+export function shouldSkipGeneralLimiter(req) {
+  return req.path === '/api/v1/health' || req.path === '/api/v1/ready';
+}
+
+/**
  * General API rate limiter.
- * Protects server capacity while exempting health checks and public project browsing.
+ * Protects server capacity while exempting liveness and readiness probe endpoints.
  * In-memory storage by default (suitable for single-instance deployments; does not offer distributed protection).
  */
 export const generalLimiter = rateLimit({
@@ -41,7 +48,7 @@ export const generalLimiter = rateLimit({
     }
     return req.ip;
   },
-  skip: (req) => req.path === '/api/v1/health' || req.originalUrl?.startsWith('/api/v1/health'),
+  skip: shouldSkipGeneralLimiter,
   message: {
     status: 'fail',
     message: 'Too many requests. Please try again later.',

@@ -147,8 +147,103 @@ function getGracefulShutdownTimeoutMs() {
   return 10_000;
 }
 
+/**
+ * Extracts a sanitized, bounded error summary safe for stderr logging without leaking secrets or URIs.
+ */
+export function sanitizeFatalError(err) {
+  const name =
+    err && typeof err === 'object' && typeof err.name === 'string' && err.name.trim()
+      ? err.name.trim().slice(0, 64)
+      : 'Error';
+  const rawMessage =
+    err && typeof err === 'object' && typeof err.message === 'string'
+      ? err.message
+      : typeof err === 'string'
+        ? err
+        : 'Unknown fatal error';
+  const redactedMessage = rawMessage
+    .replace(/:\/\/[^@\s/]+@/g, '://[REDACTED]@')
+    .replace(/[\r\n]+/g, ' ')
+    .trim()
+    .slice(0, 300);
+
+  return {
+    name,
+    message: redactedMessage || 'Unknown fatal error',
+  };
+}
+
+/**
+ * Builds single-flight process fatal error handlers for unhandledRejection and uncaughtException,
+ * reusing the server's gracefulShutdown lifecycle when available.
+ */
+export function createProcessErrorHandlers({
+  getShutdownHandler,
+  logger = console.error,
+  exit = process.exit,
+} = {}) {
+  let fatalHandled = false;
+
+  const triggerFatalShutdown = (eventType, err) => {
+    const safeErr = sanitizeFatalError(err);
+    logger(`[FATAL] ${eventType}: ${safeErr.name}: ${safeErr.message}`);
+
+    if (fatalHandled) {
+      return;
+    }
+    fatalHandled = true;
+
+    const shutdown = typeof getShutdownHandler === 'function' ? getShutdownHandler() : null;
+    if (typeof shutdown === 'function') {
+      try {
+        Promise.resolve(shutdown(eventType, 1)).catch((shutdownErr) => {
+          const safeShutdownErr = sanitizeFatalError(shutdownErr);
+          logger(
+            `[FATAL] Shutdown failure after ${eventType}: ${safeShutdownErr.name}: ${safeShutdownErr.message}`
+          );
+          exit(1);
+        });
+      } catch (syncShutdownErr) {
+        const safeSyncErr = sanitizeFatalError(syncShutdownErr);
+        logger(
+          `[FATAL] Synchronous shutdown failure after ${eventType}: ${safeSyncErr.name}: ${safeSyncErr.message}`
+        );
+        exit(1);
+      }
+      return;
+    }
+
+    exit(1);
+  };
+
+  return {
+    onUnhandledRejection: (reason) => {
+      triggerFatalShutdown('unhandledRejection', reason);
+    },
+    onUncaughtException: (error) => {
+      triggerFatalShutdown('uncaughtException', error);
+    },
+  };
+}
+
 const startServer = async () => {
+  let activeShutdownHandler = null;
+  let startupFatalHandlersRegistered = false;
+
+  const ensureFatalHandlersRegistered = () => {
+    if (startupFatalHandlersRegistered) {
+      return;
+    }
+    startupFatalHandlersRegistered = true;
+    const { onUnhandledRejection, onUncaughtException } = createProcessErrorHandlers({
+      getShutdownHandler: () => activeShutdownHandler,
+    });
+    process.on('unhandledRejection', onUnhandledRejection);
+    process.on('uncaughtException', onUncaughtException);
+  };
+
   try {
+    ensureFatalHandlersRegistered();
     // In production, validate S3 storage configuration first, then app production config
     if (process.env.NODE_ENV === 'production') {
       const storageConfig = validateStorageConfig();
@@ -235,7 +330,7 @@ const startServer = async () => {
 
     let timedOut = false;
 
-    const gracefulShutdown = async (signal) => {
+    const gracefulShutdown = async (signal, initialExitCode = 0) => {
       if (isShuttingDown) {
         return;
       }
@@ -279,7 +374,7 @@ const startServer = async () => {
       }, shutdownTimeoutMs);
       forceTimer.unref();
 
-      let exitCode = 0;
+      let exitCode = initialExitCode;
       try {
         if (typeof server.closeIdleConnections === 'function') {
           server.closeIdleConnections();
@@ -307,6 +402,8 @@ const startServer = async () => {
         process.exit(exitCode);
       }
     };
+
+    activeShutdownHandler = gracefulShutdown;
 
     process.on('SIGTERM', () => {
       void gracefulShutdown('SIGTERM');
