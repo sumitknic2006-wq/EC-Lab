@@ -1,5 +1,6 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { AuthContext } from './authContext';
+import { runSessionBootstrap } from './sessionBootstrap';
 import {
   fetchCsrfToken,
   getMe,
@@ -17,42 +18,113 @@ import {
  * - Passwords, session IDs, and tokens are NEVER stored in localStorage or sessionStorage.
  * - Initial state is always verified against MongoDB via GET /api/v1/auth/me.
  * - CSRF token is obtained on initialization and refreshed upon session regeneration.
+ * - Startup cold-start retries are strictly bounded and scoped to idempotent GET bootstrap requests.
  */
 export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [retryingAuth, setRetryingAuth] = useState(false);
   const [authError, setAuthError] = useState(null);
 
-  useEffect(() => {
-    let isMounted = true;
+  const isMountedRef = useRef(true);
+  const activeBootstrapControllerRef = useRef(null);
 
-    // Fetch CSRF token for the session, then verify identity via /me
-    fetchCsrfToken()
-      .catch((err) => {
-        console.warn('Initial CSRF token fetch notice:', err.message);
-        return null;
-      })
-      .then(() => getMe())
-      .then((response) => {
-        if (isMounted) {
-          setUser(response?.data?.user || null);
+  const executeBootstrap = useCallback(async ({ isManualRetry = false } = {}) => {
+    if (activeBootstrapControllerRef.current) {
+      activeBootstrapControllerRef.current.abort();
+    }
+
+    const controller = new AbortController();
+    activeBootstrapControllerRef.current = controller;
+
+    if (isManualRetry && isMountedRef.current) {
+      setRetryingAuth(true);
+      setAuthError('Retrying connection to SMART LAB backend...');
+    }
+
+    try {
+      const result = await runSessionBootstrap({
+        fetchCsrf: fetchCsrfToken,
+        fetchUser: getMe,
+        signal: controller.signal,
+        onStatusUpdate: (statusMessage) => {
+          if (isMountedRef.current && activeBootstrapControllerRef.current === controller) {
+            setAuthError(statusMessage);
+          }
+        },
+      });
+
+      if (isMountedRef.current && activeBootstrapControllerRef.current === controller) {
+        setUser(result.user);
+        setAuthError(result.error);
+        setLoading(false);
+        setRetryingAuth(false);
+      }
+    } catch (err) {
+      if (err?.name === 'AbortError') {
+        return;
+      }
+      if (isMountedRef.current && activeBootstrapControllerRef.current === controller) {
+        setUser(null);
+        setAuthError(
+          'The backend service is temporarily unavailable or waking up. Public pages remain accessible, or you can retry connecting.'
+        );
+        setLoading(false);
+        setRetryingAuth(false);
+      }
+    }
+  }, []);
+
+  useEffect(() => {
+    isMountedRef.current = true;
+    const controller = new AbortController();
+    activeBootstrapControllerRef.current = controller;
+
+    runSessionBootstrap({
+      fetchCsrf: fetchCsrfToken,
+      fetchUser: getMe,
+      signal: controller.signal,
+      onStatusUpdate: (statusMessage) => {
+        if (isMountedRef.current && activeBootstrapControllerRef.current === controller) {
+          setAuthError(statusMessage);
+        }
+      },
+    })
+      .then((result) => {
+        if (isMountedRef.current && activeBootstrapControllerRef.current === controller) {
+          setUser(result.user);
+          setAuthError(result.error);
           setLoading(false);
         }
       })
       .catch((err) => {
-        if (isMounted) {
+        if (err?.name === 'AbortError') {
+          return;
+        }
+        if (isMountedRef.current && activeBootstrapControllerRef.current === controller) {
           setUser(null);
-          if (err.isNetworkError) {
-            setAuthError('Unable to connect to the authentication service. Working in offline mode.');
-          }
+          setAuthError(
+            'The backend service is temporarily unavailable or waking up. Public pages remain accessible, or you can retry connecting.'
+          );
           setLoading(false);
         }
       });
 
     return () => {
-      isMounted = false;
+      isMountedRef.current = false;
+      controller.abort();
+      if (activeBootstrapControllerRef.current && activeBootstrapControllerRef.current !== controller) {
+        activeBootstrapControllerRef.current.abort();
+      }
     };
   }, []);
+
+  const retryConnection = useCallback(() => {
+    if (retryingAuth) {
+      return Promise.resolve();
+    }
+    return executeBootstrap({ isManualRetry: true });
+  }, [executeBootstrap, retryingAuth]);
 
   /**
    * Performs user login.
@@ -131,6 +203,7 @@ export function AuthProvider({ children }) {
   const value = {
     user,
     loading,
+    retryingAuth,
     authError,
     isAuthenticated: Boolean(user),
     isStudent: user?.role === 'student',
@@ -140,6 +213,7 @@ export function AuthProvider({ children }) {
     signup,
     logout,
     refreshUser,
+    retryConnection,
   };
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
