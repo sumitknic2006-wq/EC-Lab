@@ -238,11 +238,51 @@ export function sanitizeFatalError(err) {
   };
 }
 
-const KNOWN_SAFE_STARTUP_CONFIG_PREFIXES = [
-  'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
-  'FATAL: In production, ',
-  'In production, AWS S3 storage configuration is invalid.',
-];
+const SAFE_STARTUP_CONFIG_NOTICES = new Map([
+  [
+    'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
+    'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
+  ],
+  [
+    'In production, CLIENT_URL must contain one or more comma-separated HTTPS frontend origins.',
+    'In production, CLIENT_URL must contain one or more comma-separated HTTPS frontend origins.',
+  ],
+  [
+    'In production, CLIENT_URL must not contain empty comma-separated origin entries.',
+    'In production, CLIENT_URL must not contain empty comma-separated origin entries.',
+  ],
+  [
+    "In production, COOKIE_SAMESITE must be explicitly configured as 'none' (cross-site) or 'lax' (same-site HTTPS).",
+    "In production, COOKIE_SAMESITE must be explicitly configured as 'none' (cross-site) or 'lax' (same-site HTTPS).",
+  ],
+  [
+    "In production, COOKIE_SAMESITE must be 'none' or 'lax'.",
+    "In production, COOKIE_SAMESITE must be 'none' or 'lax'.",
+  ],
+  [
+    'In production, session cookies must have Secure enabled.',
+    'In production, session cookies must have Secure enabled.',
+  ],
+  [
+    "In production, COOKIE_SAMESITE='none' requires Secure cookies.",
+    "In production, COOKIE_SAMESITE='none' requires Secure cookies.",
+  ],
+]);
+
+/**
+ * Formats server initialization failures using only strict allowlisted fatal metadata
+ * and exact-match predefined static startup configuration notices (never prefix-matched).
+ */
+export function formatStartupInitErrorLog(error) {
+  const safeErr = sanitizeFatalError(error);
+  const rawMessage = error instanceof Error && typeof error.message === 'string' ? error.message : '';
+  const fixedNotice = SAFE_STARTUP_CONFIG_NOTICES.get(rawMessage);
+
+  if (fixedNotice) {
+    return `Server initialization failed: ${formatFatalLogLine('server_init_error', safeErr)} notice=${fixedNotice}`;
+  }
+  return `Server initialization failed: ${formatFatalLogLine('server_init_error', safeErr)}`;
+}
 
 /**
  * Formats a structured, single-line sanitized fatal error log string.
@@ -517,16 +557,7 @@ const startServer = async () => {
       }
     });
   } catch (error) {
-    const safeErr = sanitizeFatalError(error);
-    const startupMsg = typeof error?.message === 'string' ? error.message.split(/[\r\n]+/, 1)[0] : '';
-    const isKnownConfigNotice = KNOWN_SAFE_STARTUP_CONFIG_PREFIXES.some((prefix) =>
-      startupMsg.startsWith(prefix)
-    );
-    if (isKnownConfigNotice) {
-      console.error('Server initialization failed:', `${formatFatalLogLine('server_init_error', safeErr)} detail=${startupMsg.slice(0, 180)}`);
-    } else {
-      console.error('Server initialization failed:', formatFatalLogLine('server_init_error', safeErr));
-    }
+    console.error(formatStartupInitErrorLog(error));
     process.exit(1);
   }
 };

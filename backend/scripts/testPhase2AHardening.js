@@ -32,9 +32,12 @@ const mongooseModule = await import('mongoose');
 const mongoose = mongooseModule.default;
 
 const { default: app } = await import('../src/app.js');
-const { createProcessErrorHandlers, sanitizeFatalError, formatFatalLogLine } = await import(
-  '../src/server.js'
-);
+const {
+  createProcessErrorHandlers,
+  sanitizeFatalError,
+  formatFatalLogLine,
+  formatStartupInitErrorLog,
+} = await import('../src/server.js');
 const { createRequestLogger, resolveRequestId, resolveSafeRouteLabel } = await import(
   '../src/middlewares/requestLogger.js'
 );
@@ -419,6 +422,53 @@ async function run() {
       assert.ok(!child.stderr.includes('user:pass'));
       assert.ok(!child.stderr.includes('localhost/eclab'));
       assert.ok(child.stderr.includes('SHUTDOWN_INVOKED:unhandledRejection:1'));
+    });
+
+    await check('R2-06: Startup init log rejects prefix-appended secrets and uses only fixed safe notices', () => {
+      const previouslyAcceptedPrefixes = [
+        'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
+        'FATAL: In production, ',
+        'In production, AWS S3 storage configuration is invalid.',
+      ];
+      const appendedSecrets =
+        ' mongodb+srv://admin:PrefixDbPass99@cluster0.mongodb.net/eclab AKIAIOSFODNN7EXAMPLE ' +
+        'Bearer secret_jwt_prefix.payload_sec.sig_sec eyJhbGciOiJIUzI1NiJ9.secretPayload.secretSig ' +
+        'https://bucket.s3.amazonaws.com/doc?password=QueryPass99&X-Amz-Signature=SignedParamSecret';
+
+      for (const prefix of previouslyAcceptedPrefixes) {
+        const line = formatStartupInitErrorLog(new Error(`${prefix}${appendedSecrets}`));
+        assert.ok(line.startsWith('Server initialization failed: [FATAL] event=server_init_error'));
+        assert.ok(!line.includes('detail='));
+        for (const secret of [
+          'PrefixDbPass99',
+          'cluster0.mongodb.net',
+          'AKIAIOSFODNN7EXAMPLE',
+          'secret_jwt_prefix',
+          'eyJhbGciOiJIUzI1NiJ9',
+          'secretPayload',
+          'QueryPass99',
+          'SignedParamSecret',
+        ]) {
+          assert.ok(!line.includes(secret), `Startup log unexpectedly leaked suffix secret: ${secret}`);
+        }
+      }
+
+      // Exact predefined static notice still produces useful diagnostic
+      const exactKnown = formatStartupInitErrorLog(
+        new Error(
+          'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.'
+        )
+      );
+      assert.ok(
+        exactKnown.includes(
+          'notice=In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.'
+        )
+      );
+
+      // Unknown runtime error keeps generic safe fatal message
+      const unknownInit = formatStartupInitErrorLog(new Error('OpaqueSecretString9988'));
+      assert.ok(!unknownInit.includes('OpaqueSecretString9988'));
+      assert.ok(unknownInit.includes('message=Unexpected runtime fatal error'));
     });
 
     // -------------------------------------------------------------------------
