@@ -276,6 +276,7 @@ const projectSchema = new mongoose.Schema(
 // Compound and search indexes
 projectSchema.index({ status: 1, department: 1, academicYear: 1 });
 projectSchema.index({ category: 1, status: 1 });
+projectSchema.index({ 'facultyGuides.faculty': 1, status: 1, createdAt: -1 });
 projectSchema.index({ title: 'text', summary: 'text', tags: 'text' });
 
 const Project = mongoose.models.Project || mongoose.model('Project', projectSchema);

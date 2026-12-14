@@ -147,8 +147,322 @@ function getGracefulShutdownTimeoutMs() {
   return 10_000;
 }
 
+const ALLOWED_FATAL_ERROR_NAMES = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'ReferenceError',
+  'SyntaxError',
+  'URIError',
+  'EvalError',
+  'AggregateError',
+  'MongoError',
+  'MongoServerError',
+  'MongoNetworkError',
+  'MongoServerSelectionError',
+  'MongoWriteConcernError',
+  'MongooseError',
+  'ValidationError',
+  'CastError',
+  'DocumentNotFoundError',
+  'StrictModeError',
+  'VersionError',
+]);
+
+const ALLOWED_FATAL_ERROR_CODES = new Set([
+  'EACCES',
+  'EADDRINUSE',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENOENT',
+  'EMFILE',
+  'ENFILE',
+]);
+
+const FATAL_CATEGORY_MESSAGES = Object.freeze({
+  database_error: 'Database subsystem fatal error',
+  network_or_port_error: 'Network or listener fatal error',
+  configuration_error: 'Startup configuration error',
+  non_error_rejection: 'Non-Error rejection value redacted',
+  runtime_error: 'Unexpected runtime fatal error',
+});
+
+function classifyFatalErrorCategory(err, safeName, safeCode) {
+  if (!(err instanceof Error)) {
+    return 'non_error_rejection';
+  }
+  if (safeName.startsWith('Mongo') || safeName === 'ValidationError' || safeName === 'CastError' || safeName === 'DocumentNotFoundError' || safeName === 'StrictModeError' || safeName === 'VersionError') {
+    return 'database_error';
+  }
+  if (safeCode && ALLOWED_FATAL_ERROR_CODES.has(safeCode)) {
+    return 'network_or_port_error';
+  }
+  if (typeof err.message === 'string' && (err.message.startsWith('FATAL:') || err.message.startsWith('In production,'))) {
+    return 'configuration_error';
+  }
+  return 'runtime_error';
+}
+
+/**
+ * Extracts strictly allowlisted, fixed-category fatal error metadata safe for stderr logging.
+ * Never logs arbitrary Error.name values, unknown error.code values, raw error.message text,
+ * stack traces, URIs, credentials, or non-Error thrown payloads.
+ */
+export function sanitizeFatalError(err) {
+  if (!(err instanceof Error)) {
+    return {
+      category: 'non_error_rejection',
+      name: 'NonErrorRejection',
+      code: null,
+      message: FATAL_CATEGORY_MESSAGES.non_error_rejection,
+    };
+  }
+
+  const rawName = typeof err.name === 'string' ? err.name.trim() : '';
+  const name = ALLOWED_FATAL_ERROR_NAMES.has(rawName) ? rawName : 'Error';
+
+  const rawCode = typeof err.code === 'string' ? err.code.trim().toUpperCase() : '';
+  const code = ALLOWED_FATAL_ERROR_CODES.has(rawCode) ? rawCode : null;
+
+  const category = classifyFatalErrorCategory(err, name, code);
+
+  return {
+    category,
+    name,
+    code,
+    message: FATAL_CATEGORY_MESSAGES[category],
+  };
+}
+
+const SAFE_STARTUP_CONFIG_NOTICES = new Map([
+  [
+    'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
+    'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
+  ],
+  [
+    'In production, CLIENT_URL must contain one or more comma-separated HTTPS frontend origins.',
+    'In production, CLIENT_URL must contain one or more comma-separated HTTPS frontend origins.',
+  ],
+  [
+    'In production, CLIENT_URL must not contain empty comma-separated origin entries.',
+    'In production, CLIENT_URL must not contain empty comma-separated origin entries.',
+  ],
+  [
+    "In production, COOKIE_SAMESITE must be explicitly configured as 'none' (cross-site) or 'lax' (same-site HTTPS).",
+    "In production, COOKIE_SAMESITE must be explicitly configured as 'none' (cross-site) or 'lax' (same-site HTTPS).",
+  ],
+  [
+    "In production, COOKIE_SAMESITE must be 'none' or 'lax'.",
+    "In production, COOKIE_SAMESITE must be 'none' or 'lax'.",
+  ],
+  [
+    'In production, session cookies must have Secure enabled.',
+    'In production, session cookies must have Secure enabled.',
+  ],
+  [
+    "In production, COOKIE_SAMESITE='none' requires Secure cookies.",
+    "In production, COOKIE_SAMESITE='none' requires Secure cookies.",
+  ],
+]);
+
+/**
+ * Creates the idempotent single-flight graceful shutdown handler with sanitized error logging.
+ */
+export function createGracefulShutdown({
+  server,
+  closeDatabaseOnce,
+  shutdownTimeoutMs,
+  forcedDbGraceMs,
+  logger = console,
+  exit = process.exit,
+}) {
+  let isShuttingDown = false;
+  let timedOut = false;
+
+  return async (signal, initialExitCode = 0) => {
+    if (isShuttingDown) {
+      return;
+    }
+    isShuttingDown = true;
+    logger.log(`Received ${signal}. Starting graceful shutdown...`);
+
+    const forceTimer = setTimeout(async () => {
+      timedOut = true;
+      logger.error(
+        `Graceful shutdown timed out after ${shutdownTimeoutMs}ms; forcing remaining HTTP connections closed.`
+      );
+      try {
+        if (typeof server.closeAllConnections === 'function') {
+          server.closeAllConnections();
+        }
+      } catch (closeAllErr) {
+        logger.error(
+          formatFatalLogLine('shutdown_force_close_http_error', sanitizeFatalError(closeAllErr))
+        );
+      }
+
+      let dbGraceTimer;
+      try {
+        const dbClose = closeDatabaseOnce();
+        // Ensure late promise rejection after forced deadline cannot become unhandled
+        dbClose.catch(() => {});
+        await Promise.race([
+          dbClose,
+          new Promise((resolve) => {
+            dbGraceTimer = setTimeout(resolve, forcedDbGraceMs);
+            dbGraceTimer.unref?.();
+          }),
+        ]);
+      } catch (dbErr) {
+        logger.error(
+          formatFatalLogLine('shutdown_forced_db_close_error', sanitizeFatalError(dbErr))
+        );
+      } finally {
+        if (dbGraceTimer) {
+          clearTimeout(dbGraceTimer);
+        }
+      }
+
+      exit(1);
+    }, shutdownTimeoutMs);
+    forceTimer.unref?.();
+
+    let exitCode = initialExitCode;
+    try {
+      if (typeof server.closeIdleConnections === 'function') {
+        server.closeIdleConnections();
+      }
+      await new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+    } catch (closeErr) {
+      logger.error(
+        formatFatalLogLine('shutdown_http_close_error', sanitizeFatalError(closeErr))
+      );
+      exitCode = 1;
+    }
+
+    try {
+      await closeDatabaseOnce();
+    } catch (dbErr) {
+      logger.error(
+        formatFatalLogLine('shutdown_db_close_error', sanitizeFatalError(dbErr))
+      );
+      exitCode = 1;
+    }
+
+    if (!timedOut) {
+      clearTimeout(forceTimer);
+      if (exitCode === 0) {
+        logger.log('Graceful shutdown completed cleanly.');
+      }
+      exit(exitCode);
+    }
+  };
+}
+
+/**
+ * Formats server initialization failures using only strict allowlisted fatal metadata
+ * and exact-match predefined static startup configuration notices (never prefix-matched).
+ */
+export function formatStartupInitErrorLog(error) {
+  const safeErr = sanitizeFatalError(error);
+  const rawMessage = error instanceof Error && typeof error.message === 'string' ? error.message : '';
+  const fixedNotice = SAFE_STARTUP_CONFIG_NOTICES.get(rawMessage);
+
+  if (fixedNotice) {
+    return `Server initialization failed: ${formatFatalLogLine('server_init_error', safeErr)} notice=${fixedNotice}`;
+  }
+  return `Server initialization failed: ${formatFatalLogLine('server_init_error', safeErr)}`;
+}
+
+/**
+ * Formats a structured, single-line sanitized fatal error log string.
+ */
+export function formatFatalLogLine(eventType, safeErr, prefix = '[FATAL]') {
+  const parts = [
+    `${prefix} event=${eventType}`,
+    `category=${safeErr.category}`,
+    `name=${safeErr.name}`,
+  ];
+  if (safeErr.code) {
+    parts.push(`code=${safeErr.code}`);
+  }
+  parts.push(`message=${safeErr.message}`);
+  return parts.join(' ');
+}
+
+/**
+ * Builds single-flight process fatal error handlers for unhandledRejection and uncaughtException,
+ * reusing the server's gracefulShutdown lifecycle when available.
+ */
+export function createProcessErrorHandlers({
+  getShutdownHandler,
+  logger = console.error,
+  exit = process.exit,
+} = {}) {
+  let fatalHandled = false;
+
+  const triggerFatalShutdown = (eventType, err) => {
+    if (fatalHandled) {
+      return;
+    }
+    fatalHandled = true;
+
+    const safeErr = sanitizeFatalError(err);
+    logger(formatFatalLogLine(eventType, safeErr));
+
+    const shutdown = typeof getShutdownHandler === 'function' ? getShutdownHandler() : null;
+    if (typeof shutdown === 'function') {
+      try {
+        Promise.resolve(shutdown(eventType, 1)).catch((shutdownErr) => {
+          const safeShutdownErr = sanitizeFatalError(shutdownErr);
+          logger(formatFatalLogLine(`${eventType}_shutdown_failure`, safeShutdownErr));
+          exit(1);
+        });
+      } catch (syncShutdownErr) {
+        const safeSyncErr = sanitizeFatalError(syncShutdownErr);
+        logger(formatFatalLogLine(`${eventType}_sync_shutdown_failure`, safeSyncErr));
+        exit(1);
+      }
+      return;
+    }
+
+    exit(1);
+  };
+
+  return {
+    onUnhandledRejection: (reason) => {
+      triggerFatalShutdown('unhandledRejection', reason);
+    },
+    onUncaughtException: (error) => {
+      triggerFatalShutdown('uncaughtException', error);
+    },
+  };
+}
+
 const startServer = async () => {
+  let activeShutdownHandler = null;
+  let startupFatalHandlersRegistered = false;
+
+  const ensureFatalHandlersRegistered = () => {
+    if (startupFatalHandlersRegistered) {
+      return;
+    }
+    startupFatalHandlersRegistered = true;
+    const { onUnhandledRejection, onUncaughtException } = createProcessErrorHandlers({
+      getShutdownHandler: () => activeShutdownHandler,
+    });
+    process.on('unhandledRejection', onUnhandledRejection);
+    process.on('uncaughtException', onUncaughtException);
+  };
+
   try {
+    ensureFatalHandlersRegistered();
     // In production, validate S3 storage configuration first, then app production config
     if (process.env.NODE_ENV === 'production') {
       const storageConfig = validateStorageConfig();
@@ -198,7 +512,6 @@ const startServer = async () => {
     const shutdownTimeoutMs = getGracefulShutdownTimeoutMs();
     const collectionWaitMs = Math.min(1000, Math.max(100, Math.floor(shutdownTimeoutMs / 2)));
     const forcedDbGraceMs = Math.min(1000, Math.max(150, shutdownTimeoutMs));
-    let isShuttingDown = false;
     let dbClosePromise = null;
 
     const closeDatabaseOnce = () => {
@@ -233,80 +546,14 @@ const startServer = async () => {
       return dbClosePromise;
     };
 
-    let timedOut = false;
+    const gracefulShutdown = createGracefulShutdown({
+      server,
+      closeDatabaseOnce,
+      shutdownTimeoutMs,
+      forcedDbGraceMs,
+    });
 
-    const gracefulShutdown = async (signal) => {
-      if (isShuttingDown) {
-        return;
-      }
-      isShuttingDown = true;
-      console.log(`Received ${signal}. Starting graceful shutdown...`);
-
-      const forceTimer = setTimeout(async () => {
-        timedOut = true;
-        console.error(
-          `Graceful shutdown timed out after ${shutdownTimeoutMs}ms; forcing remaining HTTP connections closed.`
-        );
-        try {
-          if (typeof server.closeAllConnections === 'function') {
-            server.closeAllConnections();
-          }
-        } catch (closeAllErr) {
-          console.error('Error force-closing HTTP connections:', closeAllErr.message);
-        }
-
-        let dbGraceTimer;
-        try {
-          const dbClose = closeDatabaseOnce();
-          // Ensure late promise rejection after forced deadline cannot become unhandled
-          dbClose.catch(() => {});
-          await Promise.race([
-            dbClose,
-            new Promise((resolve) => {
-              dbGraceTimer = setTimeout(resolve, forcedDbGraceMs);
-              dbGraceTimer.unref?.();
-            }),
-          ]);
-        } catch (dbErr) {
-          console.error('Error closing MongoDB connection after timeout:', dbErr.message);
-        } finally {
-          if (dbGraceTimer) {
-            clearTimeout(dbGraceTimer);
-          }
-        }
-
-        process.exit(1);
-      }, shutdownTimeoutMs);
-      forceTimer.unref();
-
-      let exitCode = 0;
-      try {
-        if (typeof server.closeIdleConnections === 'function') {
-          server.closeIdleConnections();
-        }
-        await new Promise((resolve, reject) => {
-          server.close((err) => (err ? reject(err) : resolve()));
-        });
-      } catch (closeErr) {
-        console.error('Error closing HTTP server:', closeErr.message);
-        exitCode = 1;
-      }
-
-      try {
-        await closeDatabaseOnce();
-      } catch (dbErr) {
-        console.error('Error closing MongoDB connection:', dbErr.message);
-        exitCode = 1;
-      }
-
-      if (!timedOut) {
-        clearTimeout(forceTimer);
-        if (exitCode === 0) {
-          console.log('Graceful shutdown completed cleanly.');
-        }
-        process.exit(exitCode);
-      }
-    };
+    activeShutdownHandler = gracefulShutdown;
 
     process.on('SIGTERM', () => {
       void gracefulShutdown('SIGTERM');
@@ -318,7 +565,7 @@ const startServer = async () => {
     // Graceful error handling for server startup failures
     server.on('error', (error) => {
       if (error.syscall !== 'listen') {
-        console.error('Server encountered an error:', error);
+        console.error(formatFatalLogLine('server_error', sanitizeFatalError(error)));
         process.exit(1);
       }
 
@@ -332,12 +579,12 @@ const startServer = async () => {
           process.exit(1);
           break;
         default:
-          console.error('Server failed to start:', error.message);
+          console.error(formatFatalLogLine('server_listen_error', sanitizeFatalError(error)));
           process.exit(1);
       }
     });
   } catch (error) {
-    console.error('Server initialization failed:', error.message);
+    console.error(formatStartupInitErrorLog(error));
     process.exit(1);
   }
 };

@@ -637,7 +637,7 @@ export const uploadProjectPrivateFile = async (req, res, next) => {
       updatedProject = await Project.findByIdAndUpdate(
         project._id,
         { $push: { privateFiles: newFileSubdoc } },
-        { new: true, runValidators: true }
+        { returnDocument: 'after', runValidators: true }
       );
     } catch (dbError) {
       // S3 / MongoDB Consistency: Compensate by deleting orphaned S3 object
