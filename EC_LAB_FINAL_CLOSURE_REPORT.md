@@ -1,9 +1,9 @@
 # EC LAB — Final Closure Report
 
 **Repository:** `sumitknic2006-wq/EC-Lab` (`/Users/sumitkumar/Desktop/ec-lab`)
-**Current Branch:** `mission/final-verification` (`main` untouched at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`)
+**Current Branch:** `mission/final-verification` (commit `2529b455e0c4d131e0b2ae07bd1e932d098a7657` pushed to `origin/mission/final-verification`; `main` unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`)
 **Scope:** QR-only academic project verification platform (NFC hardware integration & AWS KMS remain deferred)
-**Production Mutation Record:** **ZERO** production mutations performed (`0` Atlas DB writes, `0` S3 policy/IAM changes, `0` S3 object uploads/deletions, `0` Render/Vercel env edits, `0` commits/pushes/deployments).
+**Production Mutation Record:** **ZERO** production mutations performed (`0` Atlas DB writes, `0` S3 policy/IAM changes, `0` S3 object uploads/deletions, `0` Render/Vercel env edits, `0` deployments or merges into `main`).
 
 ---
 
@@ -16,7 +16,7 @@
 | **C — Production S3 Smoke Test** | Stopped before upload per pre-flight versioning inspection (`deleteFileFromS3()` sends `DeleteObjectCommand` without `VersionId`, leaving a Delete Marker + non-current version on a versioned bucket, and backend IAM omits `DeleteObjectVersion`). Zero test objects uploaded. | **NOT RUN — BLOCKED (Versioned S3 Cleanup Limitation)** |
 | **D — Dependency Audit (Option 1)** | `npm audit --prefix backend --omit=dev` verified **0 production vulnerabilities**; `npm audit --prefix frontend` verified **0 vulnerabilities**. Kept `nodemon@3.1.14` unchanged (avoiding `--force` downgrade); documented the `2` moderate dev-only `nodemon`/`minimatch` advisories (`npm audit --prefix backend` exits `1`). | **PASS (Production Clean; Dev Option 1 Accepted)** |
 | **E — QR & Browser UI Verification** | Automated HTTP/unit QR checks (`188/188` safe QR checks + live HTTP checks in `test:e2e:isolated` & `test:project:authz`) and isolated headless Chromium browser E2E (`26/26`: Review Dashboard Private Documents Viewer, rapid switching / stale-race guards, `ProjectOverviewPage` regression, desktop `1280px` & mobile `375px`) all passed with mocked S3. Physical smartphone camera QR scan against production remains pending human testing. | **PASS (Local Isolated Browser) / BLOCKED (Pending Human Mobile Test)** |
-| **F — Release Readiness** | Reviewed full working tree (`13` modified tracked files, `4` untracked files), confirmed `git diff --check` clean (`0` errors), verified zero secrets/`.env` changes in diffs, re-ran regression suites, and prepared release staging guidance pending explicit human approval. | **PASS (Local Readiness) / PENDING (Human Release Approval)** |
+| **F — Release Readiness** | Committed `2529b455e0c4d131e0b2ae07bd1e932d098a7657` (`17` files total: `7` backend, `8` frontend, `2` reports) on `mission/final-verification` and pushed to `origin/mission/final-verification`; working tree verified clean, `git diff --check` clean (`0` errors), zero secrets/`.env` changes, and `main` unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`. PR merge into `main` and deployments await approval. | **PASS (Pushed to Feature Branch) / PENDING (PR Merge & Deploy Approval)** |
 
 ---
 
@@ -94,13 +94,14 @@ done
    - Open `https://ec-lab-pydz.vercel.app/verify/qr/ECLAB-2026-65077C8D` (Pending Review), any rejected project's QR URL, and `https://ec-lab-pydz.vercel.app/verify/qr/ECLAB-2026-NOTFOUND`.
    - Confirm the verification page renders the unapproved/not-found error state (`HTTP 404` from API) without leaking project fields.
 
-### Workstream F — Release Readiness & Working-Tree Inventory
-- **Working Tree (`mission/final-verification`):**
-  - **13 modified tracked files:** `backend/package.json`, `backend/package-lock.json`, `backend/scripts/bootstrapInitialAdmin.js`, `backend/scripts/testProjectAuthorization.js`, `backend/src/config/db.js`, `frontend/package-lock.json`, `frontend/src/components/layout/Footer.jsx`, `frontend/src/components/projects/PrivateDocumentsSection.jsx`, `frontend/src/index.css`, `frontend/src/pages/LoginPage.jsx`, `frontend/src/pages/ProjectVerificationPage.jsx`, `frontend/src/pages/ReviewDashboardPage.jsx`, `frontend/src/pages/SignupPage.jsx`.
-  - **4 untracked files:** `EC_LAB_FINAL_CLOSURE_REPORT.md`, `EC_LAB_FINAL_COMPLETION_REPORT.md`, `backend/scripts/testE2EWorkflowIsolated.js`, `backend/scripts/testPrivateStorageIsolated.js`.
+### Workstream F — Release Readiness & Committed Branch Inventory
+- **Committed Inventory on `mission/final-verification` (`2529b455e0c4d131e0b2ae07bd1e932d098a7657`, `17` files total):**
+  - **Backend (`7` files):** `backend/package.json`, `backend/package-lock.json`, `backend/scripts/bootstrapInitialAdmin.js`, `backend/scripts/testE2EWorkflowIsolated.js`, `backend/scripts/testPrivateStorageIsolated.js`, `backend/scripts/testProjectAuthorization.js`, `backend/src/config/db.js`.
+  - **Frontend (`8` files):** `frontend/package-lock.json`, `frontend/src/components/layout/Footer.jsx`, `frontend/src/components/projects/PrivateDocumentsSection.jsx`, `frontend/src/index.css`, `frontend/src/pages/LoginPage.jsx`, `frontend/src/pages/ProjectVerificationPage.jsx`, `frontend/src/pages/ReviewDashboardPage.jsx`, `frontend/src/pages/SignupPage.jsx`.
+  - **Reports / Documentation (`2` files):** `EC_LAB_FINAL_CLOSURE_REPORT.md`, `EC_LAB_FINAL_COMPLETION_REPORT.md`.
 - **`git diff --check`:** Clean (`0` errors).
 - **Secret / Artifact Scan:** Zero `.env` files, zero `dist/` artifacts tracked, zero production secrets; synthetic test credentials exist only in isolated test scripts.
-- **Git Release State:** Uncommitted and unpushed pending explicit human approval (`NO COMMIT / NO PUSH / NO DEPLOYMENT`).
+- **Git Release State:** Commit `2529b455e0c4d131e0b2ae07bd1e932d098a7657` exists on `mission/final-verification` and is pushed to `origin/mission/final-verification`; the branch working tree was verified clean, and `main` remains unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0` pending explicit PR merge and deployment approval.
 
 ---
 
@@ -133,9 +134,9 @@ done
 1. Run the read-only `aws s3api` commands in Workstream B from an AWS Administrator account/Console to verify the 6 bucket settings on `ec-lab-private-storage-2026`.
 2. Decide separately if a live production S3 test (Workstream C) should remain permanently skipped/deferred or be run later with AWS Administrator `DeleteObjectVersion` follow-up cleanup.
 3. Complete the Workstream E physical mobile QR scan checklist against an approved project and a pending/rejected project.
-4. Review the full working-tree diff on `mission/final-verification`, explicitly approve commit/merge/push, and redeploy Render (`ec-lab-backend-2rxn`) and Vercel (`ec-lab-pydz.vercel.app`).
+4. Review the pushed PR diff on `origin/mission/final-verification` (`git diff main...mission/final-verification`), explicitly approve PR merge into `main`, and redeploy Render (`ec-lab-backend-2rxn`) and Vercel (`ec-lab-pydz.vercel.app`).
 
 ### Release Recommendation
-**Recommendation:** **`CONDITIONAL — LOCAL CLOSURE VERIFIED; EXTERNAL INFRASTRUCTURE, MOBILE SCAN & RELEASE APPROVAL PENDING`**
+**Recommendation:** **`CONDITIONAL — LOCAL CLOSURE VERIFIED; EXTERNAL INFRASTRUCTURE, MOBILE SCAN & PR MERGE APPROVAL PENDING`**
 
-Every automated backend, QR, private-storage, frontend build/lint, Auth/RBAC, isolated recovery (`602/602` backend/QR assertions across the 9 isolated/offline suites), and local isolated browser E2E check (`26/26` assertions in headless Chromium with mocked S3) passed with exit code `0`, `0` production dependency vulnerabilities, and zero production mutations. Workstream C (`NOT RUN — BLOCKED`), legacy `testPhase7BPrivateStorage.js` (`NOT RUN — BLOCKED`), Workstream B bucket inspection (`BLOCKED / UNVERIFIED`), and Workstream E physical mobile QR scanning (`BLOCKED / PENDING`) remain governed by external AWS/human checks and release approval.
+Every automated backend, QR, private-storage, frontend build/lint, Auth/RBAC, isolated recovery (`602/602` backend/QR assertions across the 9 isolated/offline suites), and local isolated browser E2E check (`26/26` assertions in headless Chromium with mocked S3) passed with exit code `0`, `0` production dependency vulnerabilities, and zero production mutations. Workstream C (`NOT RUN — BLOCKED`), legacy `testPhase7BPrivateStorage.js` (`NOT RUN — BLOCKED`), Workstream B bucket inspection (`BLOCKED / UNVERIFIED`), and Workstream E physical mobile QR scanning (`BLOCKED / PENDING`) remain governed by external AWS/human checks and PR merge approval into `main`.

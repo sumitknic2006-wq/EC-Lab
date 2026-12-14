@@ -2,7 +2,7 @@
 
 **Repository:** `sumitknic2006-wq/EC-Lab` (`/Users/sumitkumar/Desktop/ec-lab`)
 **Base Main Commit:** `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0` (`main` untouched)
-**Working Branch:** `mission/final-verification` (uncommitted working-tree changes awaiting commit/push approval)
+**Working Branch:** `mission/final-verification` (commit `2529b455e0c4d131e0b2ae07bd1e932d098a7657` pushed to `origin/mission/final-verification`; working tree verified clean; `main` remains unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`)
 **Target Scope:** QR-only production readiness (physical NFC hardware provisioning and AWS KMS activation remain deferred)
 **Live Endpoints Checked (Read-Only HTTP GET):**
 - Frontend (`https://ec-lab-pydz.vercel.app`): `HTTP 200`
@@ -57,14 +57,17 @@
 4. **Private Documents Viewer Integration & Stale-State Hardening:**
    - Embedded [`PrivateDocumentsSection.jsx`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/components/projects/PrivateDocumentsSection.jsx) (`allowAccessRequest={false}`, `key={selectedProject.id}`) inside [`ReviewDashboardPage.jsx`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/pages/ReviewDashboardPage.jsx) with scoped desktop/mobile `<768px` rules in [`index.css`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/index.css), `AbortController` cancellation, synchronous `projectId` resets, and mounted/active-project guards.
 
-### Files Changed (Working Tree on `mission/final-verification`)
+### Files Committed on `mission/final-verification` (`17` Files Total: `7` Backend, `8` Frontend, `2` Reports)
 
-- Modified (`13`):
+- **Backend (`7` files — `5` modified, `2` added):**
   - [`backend/package-lock.json`](file:///Users/sumitkumar/Desktop/ec-lab/backend/package-lock.json)
   - [`backend/package.json`](file:///Users/sumitkumar/Desktop/ec-lab/backend/package.json)
   - [`backend/scripts/bootstrapInitialAdmin.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/scripts/bootstrapInitialAdmin.js)
+  - [`backend/scripts/testE2EWorkflowIsolated.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/scripts/testE2EWorkflowIsolated.js) *(added)*
+  - [`backend/scripts/testPrivateStorageIsolated.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/scripts/testPrivateStorageIsolated.js) *(added)*
   - [`backend/scripts/testProjectAuthorization.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/scripts/testProjectAuthorization.js)
   - [`backend/src/config/db.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/src/config/db.js)
+- **Frontend (`8` files — modified):**
   - [`frontend/package-lock.json`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/package-lock.json)
   - [`frontend/src/components/layout/Footer.jsx`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/components/layout/Footer.jsx)
   - [`frontend/src/components/projects/PrivateDocumentsSection.jsx`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/components/projects/PrivateDocumentsSection.jsx)
@@ -73,11 +76,9 @@
   - [`frontend/src/pages/ProjectVerificationPage.jsx`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/pages/ProjectVerificationPage.jsx)
   - [`frontend/src/pages/ReviewDashboardPage.jsx`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/pages/ReviewDashboardPage.jsx)
   - [`frontend/src/pages/SignupPage.jsx`](file:///Users/sumitkumar/Desktop/ec-lab/frontend/src/pages/SignupPage.jsx)
-- Added (`4` untracked):
+- **Reports / Documentation (`2` files — added):**
   - [`EC_LAB_FINAL_CLOSURE_REPORT.md`](file:///Users/sumitkumar/Desktop/ec-lab/EC_LAB_FINAL_CLOSURE_REPORT.md)
   - [`EC_LAB_FINAL_COMPLETION_REPORT.md`](file:///Users/sumitkumar/Desktop/ec-lab/EC_LAB_FINAL_COMPLETION_REPORT.md)
-  - [`backend/scripts/testE2EWorkflowIsolated.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/scripts/testE2EWorkflowIsolated.js)
-  - [`backend/scripts/testPrivateStorageIsolated.js`](file:///Users/sumitkumar/Desktop/ec-lab/backend/scripts/testPrivateStorageIsolated.js)
 
 ---
 
@@ -99,7 +100,7 @@
 | **Production Live S3 Functional Test (Step 8B)** | `ECLAB-2026-65077C8D` live upload/download/delete | `—` | **NOT RUN — BLOCKED** | Stopped before upload: `deleteFileFromS3()` sends `DeleteObjectCommand` without `VersionId`, bucket uses versioning, and backend IAM omits `s3:DeleteObjectVersion` |
 | **Physical Mobile Camera QR Scan** | Physical smartphone device vs production URL | `—` | **BLOCKED / PENDING** | Requires human physical device verification outside automated CLI workspace |
 | **Production AWS S3 Bucket Metadata Checks** | `aws s3api {get-public-access-block,...}` | Err | **BLOCKED / UNVERIFIED** | `AccessDenied` on all `6` bucket-level checks under `ec-lab-backup-uploader`; requires AWS Admin check |
-| **Git Commit / Push / Merge / Redeploy** | Render (`ec-lab-backend-2rxn`) & Vercel | `—` | **PENDING** | Working-tree changes remain local on `mission/final-verification` awaiting explicit human approval |
+| **PR Merge into `main` & Redeploy** | `origin/mission/final-verification` & Render/Vercel | `—` | **PENDING** | Commit `2529b455e0c4d131e0b2ae07bd1e932d098a7657` pushed to `origin/mission/final-verification` (working tree clean; `main` unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`); PR merge into `main` and Render/Vercel redeploys await explicit human approval |
 
 *Legacy `.env`-dependent scripts (`testAuth.js`, `testFacultyProjectReview.js`, `testProjectSubmission.js`, `testPhase7AAccessApi.js`, `testPhase7D2AQRCode.js`, `testPublicProjectApi.js`, `testFrontendAuth.js`, `testFrontendProjectApi.js`, `testPhase7CFrontendIntegration.js`, `testPhase6EndToEndAudit.js`, `testPhase7BPrivateStorage.js`) were intentionally not executed against port `5001`/`.env` to protect production Atlas; all their functional domains are covered by `test:faculty:api`, `test:project:authz`, `testPrivateStorageIsolated.js`, `test:safe`, `test:e2e:isolated`, and `run_browser_verify.mjs`.*
 
@@ -155,8 +156,8 @@ Read-only inspection executed via `aws s3api ... --profile ec-lab-backup-uploade
 ## 9. Deployment & Production Readiness
 
 - **Codebase & Packaging:** Ready. Both Render backend health (`200`) and Vercel frontend (`200`) are reachable; frontend production Vite build passes against `https://ec-lab-backend-2rxn.onrender.com`; critical MongoDB driver CVEs are patched locally (`backend/package-lock.json`); QR-only UI copy/navigation mismatches are fixed on branch `mission/final-verification`.
-- **External / Uncommitted Items:**
-  - The fixes on `mission/final-verification` (`13` modified tracked files and `4` untracked files) are **not yet committed, merged/pushed to `origin/main`, or deployed to Render/Vercel**.
+- **Branch & Deployment Status:**
+  - The fixes on `mission/final-verification` (`17` files total: `7` backend, `8` frontend, `2` reports) are **committed (`2529b455e0c4d131e0b2ae07bd1e932d098a7657`) and pushed to `origin/mission/final-verification`** with a clean working tree. `main` remains unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`, and **PR merge into `main` and Render/Vercel deployments remain pending human approval**.
   - Render/Vercel/Atlas dashboard settings and AWS S3 bucket policy/encryption/BPA settings remain external to CLI verification (`ec-lab-backup-uploader` lacks bucket-policy/BPA read rights).
   - Live production S3 smoke test (Workstream C / Step 8B) is **NOT RUN — BLOCKED BY VERSIONED S3 OBJECT CLEANUP LIMITATION**, and physical mobile QR scan remains pending human verification.
 
@@ -164,7 +165,7 @@ Read-only inspection executed via `aws s3api ... --profile ec-lab-backup-uploade
 
 ## 10. Remaining Blockers & Manual Actions Requiring Your Approval
 
-1. **Git Commit / Merge / Push & Redeploy (PENDING):** Changes on local branch `mission/final-verification` cannot be committed, pushed to `origin/main`, or deployed to Render/Vercel without explicit human approval.
+1. **PR Merge into `main` & Redeploy (PENDING):** Feature branch `mission/final-verification` (`2529b455e0c4d131e0b2ae07bd1e932d098a7657`) is committed and pushed to `origin/mission/final-verification` with a clean working tree; PR merge into `main` (`e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`) and Render/Vercel deployments require explicit human approval.
 2. **AWS S3 Console Verification (BLOCKED / UNVERIFIED):** Using an AWS IAM admin/console session (not `ec-lab-backup-uploader`), confirm Public Access Block, Versioning, Ownership Controls, Bucket Policy (`DenyInsecureTransport`), Policy Status, and Default Encryption on `ec-lab-private-storage-2026`.
 3. **Production S3 Smoke Test (NOT RUN — BLOCKED BY VERSIONED S3 OBJECT CLEANUP LIMITATION):** Blocked because `deleteFileFromS3()` sends `DeleteObjectCommand` without `VersionId`, leaving versioned objects/delete markers without `s3:DeleteObjectVersion`. Decide whether Step 8B remains deferred or proceeds under AWS Admin version cleanup.
 4. **Render / Vercel / Atlas Dashboard & Physical QR Scan Checklist (PENDING):** Confirm production env vars (`NODE_ENV=production`, `CLIENT_URL=https://ec-lab-pydz.vercel.app`, `QR_CANONICAL_HOST=https://ec-lab-pydz.vercel.app`, `COOKIE_SAMESITE=none`, `AWS_S3_MOCK=false`, `VITE_API_BASE_URL=https://ec-lab-backend-2rxn.onrender.com`, no `AWS_ENDPOINT_URL*`, Atlas backup & network allowlist) and perform a physical smartphone camera QR scan after release.
@@ -200,20 +201,20 @@ Read-only inspection executed via `aws s3api ... --profile ec-lab-backup-uploade
 - **Live production S3 smoke test (Workstream C / Step 8B on `ECLAB-2026-65077C8D`):** **NOT RUN — BLOCKED BY VERSIONED S3 OBJECT CLEANUP LIMITATION** (`DeleteObjectCommand` omits `VersionId`; backend IAM omits `s3:DeleteObjectVersion`).
 - **Legacy `.env`-dependent `testPhase7BPrivateStorage.js`:** **NOT RUN — BLOCKED (Isolation Risk)**; replaced by `testPrivateStorageIsolated.js`.
 - **Physical mobile QR camera scan & live Render/Vercel/Atlas dashboard settings:** **BLOCKED / PENDING EXTERNAL CHECK**.
-- **Git commit / merge / push & Render / Vercel redeployments:** **PENDING HUMAN APPROVAL**.
+- **PR merge into `main` & Render / Vercel redeployments:** **PENDING HUMAN APPROVAL** (`2529b455e0c4d131e0b2ae07bd1e932d098a7657` pushed to `origin/mission/final-verification`; working tree clean; `main` unchanged at `e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`).
 - **2 moderate `nodemon`/`minimatch` dev-only advisories** in `backend`: left unpatched because `npm audit fix --force` downgrades `nodemon` as a breaking change (dev-only tool; not used in production `npm start`; `npm audit --prefix backend` exits `1`).
 
 ### D. REQUIRES HUMAN APPROVAL
-1. Reviewing and approving commit, merge to `main`, and push of branch `mission/final-verification` (`13` modified tracked files and `4` untracked files).
+1. Reviewing and approving PR merge of `mission/final-verification` (`2529b455e0c4d131e0b2ae07bd1e932d098a7657`; `17` files total: `7` backend, `8` frontend, `2` reports) into `main` (`e7374a3bb12b4335ee9609e3d43c1733ae80ebd0`).
 2. Triggering Render backend redeployment (to pick up `mongoose 9.13.4` security patches & hardening) and Vercel frontend redeployment (to pick up Private Documents Viewer & QR-only UI/navigation fixes).
 3. Performing the read-only Admin AWS Console/IAM check of the 6 `UNVERIFIED` S3 bucket settings on `ec-lab-private-storage-2026`, and deciding on Step 8B policy.
 4. Performing a physical smartphone QR camera scan against deployed production URLs after deployment.
 
 ### E. EXACT NEXT STEPS
-1. Inspect workspace status cleanly:
+1. Review the pushed branch diff cleanly:
    ```bash
-   git status --short && git diff --stat && git diff --check
+   git diff main...mission/final-verification --stat && git status --short
    ```
-2. Explicitly authorize staging/committing/pushing `mission/final-verification` (or fast-forwarding `main` and pushing `origin/main`), then redeploy Render (`ec-lab-backend-2rxn`) and Vercel (`https://ec-lab-pydz.vercel.app`).
+2. Explicitly approve merging `mission/final-verification` into `main`, then redeploy Render (`ec-lab-backend-2rxn`) and Vercel (`https://ec-lab-pydz.vercel.app`).
 3. In AWS S3 Console (`ec-lab-private-storage-2026`, `ap-southeast-2`), visually confirm **Block Public Access = On**, **Default Encryption**, **Versioning**, **Ownership Controls**, and **Bucket Policy (`DenyInsecureTransport`)**.
 4. After deployment, run a physical smartphone camera scan of a verified approved QR badge and a pending/rejected QR identifier.
