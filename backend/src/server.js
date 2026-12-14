@@ -147,56 +147,70 @@ function getGracefulShutdownTimeoutMs() {
   return 10_000;
 }
 
-const SAFE_ERROR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
-const SAFE_ERROR_CODE_PATTERN = /^[A-Z0-9_]{2,32}$/;
+const ALLOWED_FATAL_ERROR_NAMES = new Set([
+  'Error',
+  'TypeError',
+  'RangeError',
+  'ReferenceError',
+  'SyntaxError',
+  'URIError',
+  'EvalError',
+  'AggregateError',
+  'MongoError',
+  'MongoServerError',
+  'MongoNetworkError',
+  'MongoServerSelectionError',
+  'MongoWriteConcernError',
+  'MongooseError',
+  'ValidationError',
+  'CastError',
+  'DocumentNotFoundError',
+  'StrictModeError',
+  'VersionError',
+]);
 
-function redactSensitiveText(rawText) {
-  if (typeof rawText !== 'string') {
-    return '';
-  }
+const ALLOWED_FATAL_ERROR_CODES = new Set([
+  'EACCES',
+  'EADDRINUSE',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EPIPE',
+  'ETIMEDOUT',
+  'ENOTFOUND',
+  'EAI_AGAIN',
+  'ENOENT',
+  'EMFILE',
+  'ENFILE',
+]);
 
-  // Keep only the first line so embedded stack traces or multiline trailers are dropped completely
-  const firstLine = rawText.split(/[\r\n]+/, 1)[0] || '';
+const FATAL_CATEGORY_MESSAGES = Object.freeze({
+  database_error: 'Database subsystem fatal error',
+  network_or_port_error: 'Network or listener fatal error',
+  configuration_error: 'Startup configuration error',
+  non_error_rejection: 'Non-Error rejection value redacted',
+  runtime_error: 'Unexpected runtime fatal error',
+});
 
-  return firstLine
-    .replace(/[\t\x00-\x1f\x7f]+/g, ' ')
-    .replace(/\s+at\s+\S+\s+\([^)]*\)/g, '')
-    .replace(/(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|amqps?):\/\/\S+/gi, '[REDACTED_DB_URI]')
-    .replace(/:\/\/[^@\s/]+@/gi, '://[REDACTED]@')
-    .replace(/https?:\/\/\S*X-Amz-[^\s]*/gi, '[REDACTED_SIGNED_URL]')
-    .replace(/([?&][^=\s]+=)[^&\s]+/gi, '$1[REDACTED]')
-    .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*/gi, '[REDACTED_AUTH_TOKEN]')
-    .replace(/\b(?:AKIA|ASIA|AROA|AIDA)[A-Z0-9]{16}\b/g, '[REDACTED_AWS_KEY]')
-    .replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}\b/g, '[REDACTED_JWT]')
-    .replace(/\b(?:cookie|set-cookie)\b\s*[:=].*/gi, '[REDACTED_COOKIE]')
-    .replace(
-      /\b(password|passwd|pwd|secret|token|csrf(?:token)?|x-csrf-token|eclab\.sid|connect\.sid|session(?:id)?|sid|authorization|aws_secret_access_key|aws_access_key_id|api[_-]?key)\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
-      '$1=[REDACTED]'
-    )
-    .trim()
-    .slice(0, 180);
-}
-
-function classifyFatalErrorCategory(err, code) {
+function classifyFatalErrorCategory(err, safeName, safeCode) {
   if (!(err instanceof Error)) {
     return 'non_error_rejection';
   }
-  const name = typeof err.name === 'string' ? err.name : '';
-  if (name.includes('Mongo') || name.includes('Mongoose')) {
+  if (safeName.startsWith('Mongo') || safeName === 'ValidationError' || safeName === 'CastError' || safeName === 'DocumentNotFoundError' || safeName === 'StrictModeError' || safeName === 'VersionError') {
     return 'database_error';
   }
-  if (code && ['EACCES', 'EADDRINUSE', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'].includes(code)) {
+  if (safeCode && ALLOWED_FATAL_ERROR_CODES.has(safeCode)) {
     return 'network_or_port_error';
   }
-  if (err.message && err.message.startsWith('FATAL:')) {
+  if (typeof err.message === 'string' && (err.message.startsWith('FATAL:') || err.message.startsWith('In production,'))) {
     return 'configuration_error';
   }
   return 'runtime_error';
 }
 
 /**
- * Extracts a structured, allowlisted, and sanitized error summary safe for stderr logging
- * without exposing stack traces, credentials, tokens, cookies, URIs, or non-Error payloads.
+ * Extracts strictly allowlisted, fixed-category fatal error metadata safe for stderr logging.
+ * Never logs arbitrary Error.name values, unknown error.code values, raw error.message text,
+ * stack traces, URIs, credentials, or non-Error thrown payloads.
  */
 export function sanitizeFatalError(err) {
   if (!(err instanceof Error)) {
@@ -204,26 +218,31 @@ export function sanitizeFatalError(err) {
       category: 'non_error_rejection',
       name: 'NonErrorRejection',
       code: null,
-      message: 'Non-Error rejection value redacted',
+      message: FATAL_CATEGORY_MESSAGES.non_error_rejection,
     };
   }
 
   const rawName = typeof err.name === 'string' ? err.name.trim() : '';
-  const name = SAFE_ERROR_NAME_PATTERN.test(rawName) ? rawName : 'Error';
+  const name = ALLOWED_FATAL_ERROR_NAMES.has(rawName) ? rawName : 'Error';
 
   const rawCode = typeof err.code === 'string' ? err.code.trim().toUpperCase() : '';
-  const code = SAFE_ERROR_CODE_PATTERN.test(rawCode) ? rawCode : null;
+  const code = ALLOWED_FATAL_ERROR_CODES.has(rawCode) ? rawCode : null;
 
-  const category = classifyFatalErrorCategory(err, code);
-  const sanitizedMessage = redactSensitiveText(err.message);
+  const category = classifyFatalErrorCategory(err, name, code);
 
   return {
     category,
     name,
     code,
-    message: sanitizedMessage || 'Unexpected fatal error',
+    message: FATAL_CATEGORY_MESSAGES[category],
   };
 }
+
+const KNOWN_SAFE_STARTUP_CONFIG_PREFIXES = [
+  'In production, AWS_S3_MOCK is prohibited in production environment. Real AWS S3 storage must be configured.',
+  'FATAL: In production, ',
+  'In production, AWS S3 storage configuration is invalid.',
+];
 
 /**
  * Formats a structured, single-line sanitized fatal error log string.
@@ -498,7 +517,16 @@ const startServer = async () => {
       }
     });
   } catch (error) {
-    console.error(formatFatalLogLine('server_init_error', sanitizeFatalError(error)));
+    const safeErr = sanitizeFatalError(error);
+    const startupMsg = typeof error?.message === 'string' ? error.message.split(/[\r\n]+/, 1)[0] : '';
+    const isKnownConfigNotice = KNOWN_SAFE_STARTUP_CONFIG_PREFIXES.some((prefix) =>
+      startupMsg.startsWith(prefix)
+    );
+    if (isKnownConfigNotice) {
+      console.error('Server initialization failed:', `${formatFatalLogLine('server_init_error', safeErr)} detail=${startupMsg.slice(0, 180)}`);
+    } else {
+      console.error('Server initialization failed:', formatFatalLogLine('server_init_error', safeErr));
+    }
     process.exit(1);
   }
 };

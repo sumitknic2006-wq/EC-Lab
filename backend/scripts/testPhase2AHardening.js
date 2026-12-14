@@ -264,19 +264,35 @@ async function run() {
       assert.strictEqual(resolveSafeRouteLabel({ originalUrl: '/foo?x=1' }), 'UNMATCHED_ROUTE');
     });
 
-    await check('R2-06: Process fatal error handlers sanitize secrets/non-Errors and enforce single-flight shutdown', async () => {
+    await check('R2-06: Process fatal error handlers enforce fixed allowlists and generic safe fatal logs', async () => {
       const sensitiveCases = [
         {
           input: Object.assign(
             new Error('Connection failed for mongodb+srv://admin:SuperSecretPass@cluster0.mongodb.net/eclab\nextra'),
-            { name: 'MongooseServerSelectionError' }
+            { name: 'MongoServerSelectionError', code: 'SECRET_CUSTOM_CODE_99' }
           ),
-          forbidden: ['SuperSecretPass', 'cluster0.mongodb.net', '\n'],
+          forbidden: ['SuperSecretPass', 'cluster0.mongodb.net', 'SECRET_CUSTOM_CODE_99', '\n'],
           expectedCategory: 'database_error',
+          expectedName: 'MongoServerSelectionError',
+          expectedCode: null,
         },
         {
-          input: new Error('Upstream failed with Authorization Bearer secret_bearer_tok_987654'),
-          forbidden: ['secret_bearer_tok_987654'],
+          input: Object.assign(new Error('Upstream failed with Authorization Bearer secret_bearer_tok_987654'), {
+            name: 'SecretAlphaNumErrorName98765',
+            code: 'AKIAIOSFODNN7EXAMPLE',
+          }),
+          forbidden: ['secret_bearer_tok_987654', 'SecretAlphaNumErrorName98765', 'AKIAIOSFODNN7EXAMPLE'],
+          expectedCategory: 'runtime_error',
+          expectedName: 'Error',
+          expectedCode: null,
+        },
+        {
+          input: Object.assign(new Error('Request failed with eyJhbGciOiJIUzI1NiJ9.payloadSecret.sigSecret123'), {
+            name: 'ThirdPartyCustomLibError',
+          }),
+          forbidden: ['eyJhbGciOiJIUzI1NiJ9', 'payloadSecret', 'sigSecret123', 'ThirdPartyCustomLibError'],
+          expectedCategory: 'runtime_error',
+          expectedName: 'Error',
         },
         {
           input: new Error('S3 error key AKIAIOSFODNN7EXAMPLE aws_secret_access_key=wJalrXUtnFEMI/K7MDENG'),
@@ -284,27 +300,31 @@ async function run() {
         },
         {
           input: new Error('Request failed https://api.example.com/hook?password=pwSecret99&secret=secVal88&X-Amz-Signature=sigDeadBeef'),
-          forbidden: ['pwSecret99', 'secVal88', 'sigDeadBeef'],
+          forbidden: ['pwSecret99', 'secVal88', 'sigDeadBeef', 'api.example.com'],
         },
         {
           input: new Error('Header parse Cookie: eclab.sid=s%3ASessSecretABC; csrfToken=CsrfSecretXYZ'),
           forbidden: ['SessSecretABC', 'CsrfSecretXYZ'],
         },
         {
-          input: Object.assign(new Error('Line one failure\n  at internalHandler (/app/secret.js:12:4)'), {
-            name: 'TypeError\nInjected',
+          input: Object.assign(new Error('PlainAlphaSecretValue42\n  at internalHandler (/app/secret.js:12:4)'), {
+            name: 'TypeError',
           }),
-          forbidden: ['\n', 'Injected', '/app/secret.js'],
+          forbidden: ['PlainAlphaSecretValue42', '\n', '/app/secret.js'],
+          expectedCategory: 'runtime_error',
+          expectedName: 'TypeError',
         },
         {
-          input: 'raw string rejection with secret=StringRejectionSecret',
-          forbidden: ['StringRejectionSecret'],
+          input: 'raw string rejection with PlainSecretString999',
+          forbidden: ['PlainSecretString999'],
           expectedCategory: 'non_error_rejection',
+          expectedName: 'NonErrorRejection',
         },
         {
           input: { token: 'ObjRejectionSecret', password: 'ObjPasswordSecret' },
           forbidden: ['ObjRejectionSecret', 'ObjPasswordSecret'],
           expectedCategory: 'non_error_rejection',
+          expectedName: 'NonErrorRejection',
         },
       ];
 
@@ -317,6 +337,12 @@ async function run() {
         if (testCase.expectedCategory) {
           assert.strictEqual(sanitized.category, testCase.expectedCategory);
         }
+        if (testCase.expectedName) {
+          assert.strictEqual(sanitized.name, testCase.expectedName);
+        }
+        if ('expectedCode' in testCase) {
+          assert.strictEqual(sanitized.code, testCase.expectedCode);
+        }
         for (const forbidden of testCase.forbidden) {
           assert.ok(
             !formatted.includes(forbidden) && !sanitized.message.includes(forbidden),
@@ -324,6 +350,15 @@ async function run() {
           );
         }
       }
+
+      // Normal known allowlisted error metadata is preserved safely
+      const normalKnown = sanitizeFatalError(
+        Object.assign(new Error('Port busy details'), { name: 'Error', code: 'EADDRINUSE' })
+      );
+      assert.strictEqual(normalKnown.category, 'network_or_port_error');
+      assert.strictEqual(normalKnown.name, 'Error');
+      assert.strictEqual(normalKnown.code, 'EADDRINUSE');
+      assert.strictEqual(normalKnown.message, 'Network or listener fatal error');
 
       const logs = [];
       const shutdownCalls = [];
@@ -345,6 +380,7 @@ async function run() {
       assert.strictEqual(logs.length, 1);
       assert.ok(!logs[0].includes('SecretTokenOnce'));
       assert.ok(logs[0].includes('[FATAL] event=unhandledRejection'));
+      assert.ok(logs[0].includes('message=Unexpected runtime fatal error'));
 
       // Before HTTP server starts (no shutdown handler yet), exits cleanly with code 1
       const startupExits = [];
@@ -379,7 +415,7 @@ async function run() {
       });
       assert.strictEqual(child.status, 1);
       assert.ok(child.stderr.includes('[FATAL] event=unhandledRejection'));
-      assert.ok(child.stderr.includes('[REDACTED_DB_URI]'));
+      assert.ok(child.stderr.includes('message=Unexpected runtime fatal error'));
       assert.ok(!child.stderr.includes('user:pass'));
       assert.ok(!child.stderr.includes('localhost/eclab'));
       assert.ok(child.stderr.includes('SHUTDOWN_INVOKED:unhandledRejection:1'));
