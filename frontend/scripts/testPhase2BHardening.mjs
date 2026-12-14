@@ -187,6 +187,63 @@ async function run() {
       }
     });
 
+    await check('R2-04B: apiRequest keeps timeout active through stalled response-body consumption', async () => {
+      const originalFetch = globalThis.fetch;
+
+      // Case 1: Headers arrive immediately, response.json() stalls beyond deadline (even without rejecting on abort)
+      globalThis.fetch = async () => ({
+        ok: true,
+        status: 200,
+        json: () => new Promise(() => {}),
+      });
+
+      try {
+        await assert.rejects(
+          () => apiRequest('/api/v1/projects', { timeoutMs: 35 }),
+          (err) => {
+            assert.strictEqual(err.isTimeoutError, true);
+            assert.strictEqual(err.isNetworkError, true);
+            assert.strictEqual(err.status, 408);
+            return true;
+          }
+        );
+
+        // Case 2: Headers arrive immediately, caller cancels via external AbortSignal during stalled response.json()
+        const callerController = new AbortController();
+        setTimeout(() => callerController.abort(), 20);
+        await assert.rejects(
+          () => apiRequest('/api/v1/projects', { signal: callerController.signal, timeoutMs: 500 }),
+          (err) => err.name === 'AbortError' && !err.isTimeoutError
+        );
+
+        // Case 3: Non-OK JSON error response preserves status and message after body parses within timeout
+        globalThis.fetch = async () =>
+          new Response(JSON.stringify({ status: 'fail', message: 'Validation failure from server' }), {
+            status: 422,
+            headers: { 'Content-Type': 'application/json' },
+          });
+
+        await assert.rejects(
+          () => apiRequest('/api/v1/projects', { timeoutMs: 500 }),
+          (err) => err.status === 422 && err.message === 'Validation failure from server'
+        );
+
+        // Case 4: Non-JSON error body safely falls back to status message
+        globalThis.fetch = async () =>
+          new Response('Bad Gateway HTML', {
+            status: 502,
+            headers: { 'Content-Type': 'text/html' },
+          });
+
+        await assert.rejects(
+          () => apiRequest('/api/v1/projects', { timeoutMs: 500 }),
+          (err) => err.status === 502 && err.message === 'Request failed with status 502'
+        );
+      } finally {
+        globalThis.fetch = originalFetch;
+      }
+    });
+
     await check('R2-04B: apiRequest preserves caller AbortSignal, listener cleanup, and CSRF token flow', async () => {
       const originalFetch = globalThis.fetch;
 

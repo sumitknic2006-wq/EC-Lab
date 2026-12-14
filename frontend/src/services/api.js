@@ -87,6 +87,7 @@ export async function apiRequest(endpoint, options = {}) {
 
   const controller = new AbortController();
   let timedOut = false;
+  let abortedExternally = false;
   let timeoutId = null;
   let onExternalAbort = null;
 
@@ -97,6 +98,7 @@ export async function apiRequest(endpoint, options = {}) {
       throw abortErr;
     }
     onExternalAbort = () => {
+      abortedExternally = true;
       controller.abort(externalSignal.reason);
     };
     externalSignal.addEventListener('abort', onExternalAbort, { once: true });
@@ -110,6 +112,7 @@ export async function apiRequest(endpoint, options = {}) {
   }
 
   let response;
+  let data = {};
   try {
     response = await fetch(url, {
       credentials: 'include',
@@ -120,6 +123,49 @@ export async function apiRequest(endpoint, options = {}) {
         ...customHeaders,
       },
     });
+
+    if (response && typeof response.json === 'function') {
+      data = await new Promise((resolve, reject) => {
+        if (controller.signal.aborted) {
+          const abortErr = new Error('The operation was aborted.');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+          return;
+        }
+
+        let settled = false;
+        const onBodyAbort = () => {
+          if (settled) return;
+          settled = true;
+          const abortErr = new Error('The operation was aborted.');
+          abortErr.name = 'AbortError';
+          reject(abortErr);
+        };
+        controller.signal.addEventListener('abort', onBodyAbort, { once: true });
+
+        Promise.resolve(response.json()).then(
+          (parsed) => {
+            controller.signal.removeEventListener('abort', onBodyAbort);
+            if (!settled) {
+              settled = true;
+              resolve(parsed ?? {});
+            }
+          },
+          (parseErr) => {
+            controller.signal.removeEventListener('abort', onBodyAbort);
+            if (!settled) {
+              settled = true;
+              if (controller.signal.aborted || parseErr?.name === 'AbortError') {
+                reject(parseErr);
+              } else {
+                // Preserve existing behavior when response body is empty or non-JSON
+                resolve({});
+              }
+            }
+          }
+        );
+      });
+    }
   } catch (fetchErr) {
     if (timedOut) {
       const timeoutError = new Error(
@@ -130,7 +176,7 @@ export async function apiRequest(endpoint, options = {}) {
       timeoutError.status = 408;
       throw timeoutError;
     }
-    if (fetchErr?.name === 'AbortError' || externalSignal?.aborted) {
+    if (abortedExternally || fetchErr?.name === 'AbortError' || externalSignal?.aborted) {
       const abortError = new Error('The operation was aborted.');
       abortError.name = 'AbortError';
       throw abortError;
@@ -147,8 +193,6 @@ export async function apiRequest(endpoint, options = {}) {
       externalSignal.removeEventListener('abort', onExternalAbort);
     }
   }
-
-  const data = await response.json().catch(() => ({}));
 
   // Automatically update in-memory CSRF token if the server returns a refreshed token
   if (data?.data?.csrfToken) {
