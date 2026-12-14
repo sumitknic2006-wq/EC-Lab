@@ -270,6 +270,102 @@ const SAFE_STARTUP_CONFIG_NOTICES = new Map([
 ]);
 
 /**
+ * Creates the idempotent single-flight graceful shutdown handler with sanitized error logging.
+ */
+export function createGracefulShutdown({
+  server,
+  closeDatabaseOnce,
+  shutdownTimeoutMs,
+  forcedDbGraceMs,
+  logger = console,
+  exit = process.exit,
+}) {
+  let isShuttingDown = false;
+  let timedOut = false;
+
+  return async (signal, initialExitCode = 0) => {
+    if (isShuttingDown) {
+      return;
+    }
+    isShuttingDown = true;
+    logger.log(`Received ${signal}. Starting graceful shutdown...`);
+
+    const forceTimer = setTimeout(async () => {
+      timedOut = true;
+      logger.error(
+        `Graceful shutdown timed out after ${shutdownTimeoutMs}ms; forcing remaining HTTP connections closed.`
+      );
+      try {
+        if (typeof server.closeAllConnections === 'function') {
+          server.closeAllConnections();
+        }
+      } catch (closeAllErr) {
+        logger.error(
+          formatFatalLogLine('shutdown_force_close_http_error', sanitizeFatalError(closeAllErr))
+        );
+      }
+
+      let dbGraceTimer;
+      try {
+        const dbClose = closeDatabaseOnce();
+        // Ensure late promise rejection after forced deadline cannot become unhandled
+        dbClose.catch(() => {});
+        await Promise.race([
+          dbClose,
+          new Promise((resolve) => {
+            dbGraceTimer = setTimeout(resolve, forcedDbGraceMs);
+            dbGraceTimer.unref?.();
+          }),
+        ]);
+      } catch (dbErr) {
+        logger.error(
+          formatFatalLogLine('shutdown_forced_db_close_error', sanitizeFatalError(dbErr))
+        );
+      } finally {
+        if (dbGraceTimer) {
+          clearTimeout(dbGraceTimer);
+        }
+      }
+
+      exit(1);
+    }, shutdownTimeoutMs);
+    forceTimer.unref?.();
+
+    let exitCode = initialExitCode;
+    try {
+      if (typeof server.closeIdleConnections === 'function') {
+        server.closeIdleConnections();
+      }
+      await new Promise((resolve, reject) => {
+        server.close((err) => (err ? reject(err) : resolve()));
+      });
+    } catch (closeErr) {
+      logger.error(
+        formatFatalLogLine('shutdown_http_close_error', sanitizeFatalError(closeErr))
+      );
+      exitCode = 1;
+    }
+
+    try {
+      await closeDatabaseOnce();
+    } catch (dbErr) {
+      logger.error(
+        formatFatalLogLine('shutdown_db_close_error', sanitizeFatalError(dbErr))
+      );
+      exitCode = 1;
+    }
+
+    if (!timedOut) {
+      clearTimeout(forceTimer);
+      if (exitCode === 0) {
+        logger.log('Graceful shutdown completed cleanly.');
+      }
+      exit(exitCode);
+    }
+  };
+}
+
+/**
  * Formats server initialization failures using only strict allowlisted fatal metadata
  * and exact-match predefined static startup configuration notices (never prefix-matched).
  */
@@ -416,7 +512,6 @@ const startServer = async () => {
     const shutdownTimeoutMs = getGracefulShutdownTimeoutMs();
     const collectionWaitMs = Math.min(1000, Math.max(100, Math.floor(shutdownTimeoutMs / 2)));
     const forcedDbGraceMs = Math.min(1000, Math.max(150, shutdownTimeoutMs));
-    let isShuttingDown = false;
     let dbClosePromise = null;
 
     const closeDatabaseOnce = () => {
@@ -451,80 +546,12 @@ const startServer = async () => {
       return dbClosePromise;
     };
 
-    let timedOut = false;
-
-    const gracefulShutdown = async (signal, initialExitCode = 0) => {
-      if (isShuttingDown) {
-        return;
-      }
-      isShuttingDown = true;
-      console.log(`Received ${signal}. Starting graceful shutdown...`);
-
-      const forceTimer = setTimeout(async () => {
-        timedOut = true;
-        console.error(
-          `Graceful shutdown timed out after ${shutdownTimeoutMs}ms; forcing remaining HTTP connections closed.`
-        );
-        try {
-          if (typeof server.closeAllConnections === 'function') {
-            server.closeAllConnections();
-          }
-        } catch (closeAllErr) {
-          console.error('Error force-closing HTTP connections:', closeAllErr.message);
-        }
-
-        let dbGraceTimer;
-        try {
-          const dbClose = closeDatabaseOnce();
-          // Ensure late promise rejection after forced deadline cannot become unhandled
-          dbClose.catch(() => {});
-          await Promise.race([
-            dbClose,
-            new Promise((resolve) => {
-              dbGraceTimer = setTimeout(resolve, forcedDbGraceMs);
-              dbGraceTimer.unref?.();
-            }),
-          ]);
-        } catch (dbErr) {
-          console.error('Error closing MongoDB connection after timeout:', dbErr.message);
-        } finally {
-          if (dbGraceTimer) {
-            clearTimeout(dbGraceTimer);
-          }
-        }
-
-        process.exit(1);
-      }, shutdownTimeoutMs);
-      forceTimer.unref();
-
-      let exitCode = initialExitCode;
-      try {
-        if (typeof server.closeIdleConnections === 'function') {
-          server.closeIdleConnections();
-        }
-        await new Promise((resolve, reject) => {
-          server.close((err) => (err ? reject(err) : resolve()));
-        });
-      } catch (closeErr) {
-        console.error('Error closing HTTP server:', closeErr.message);
-        exitCode = 1;
-      }
-
-      try {
-        await closeDatabaseOnce();
-      } catch (dbErr) {
-        console.error('Error closing MongoDB connection:', dbErr.message);
-        exitCode = 1;
-      }
-
-      if (!timedOut) {
-        clearTimeout(forceTimer);
-        if (exitCode === 0) {
-          console.log('Graceful shutdown completed cleanly.');
-        }
-        process.exit(exitCode);
-      }
-    };
+    const gracefulShutdown = createGracefulShutdown({
+      server,
+      closeDatabaseOnce,
+      shutdownTimeoutMs,
+      forcedDbGraceMs,
+    });
 
     activeShutdownHandler = gracefulShutdown;
 

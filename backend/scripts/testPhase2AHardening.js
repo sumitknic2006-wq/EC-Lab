@@ -34,6 +34,7 @@ const mongoose = mongooseModule.default;
 const { default: app } = await import('../src/app.js');
 const {
   createProcessErrorHandlers,
+  createGracefulShutdown,
   sanitizeFatalError,
   formatFatalLogLine,
   formatStartupInitErrorLog,
@@ -469,6 +470,142 @@ async function run() {
       const unknownInit = formatStartupInitErrorLog(new Error('OpaqueSecretString9988'));
       assert.ok(!unknownInit.includes('OpaqueSecretString9988'));
       assert.ok(unknownInit.includes('message=Unexpected runtime fatal error'));
+    });
+
+    await check('R2-06: Graceful and forced shutdown error catch blocks sanitize all secrets', async () => {
+      const secretPayload =
+        'mongodb+srv://admin:ShutDbPass88@cluster0.mongodb.net/eclab ' +
+        'AKIAIOSFODNN7EXAMPLE Bearer shut_bearer_tok ' +
+        'eyJhbGciOiJIUzI1NiJ9.shutPayload.shutSig ' +
+        'https://bucket.s3.amazonaws.com/k?password=ShutQueryPw77&X-Amz-Signature=ShutSigDeadBeef' +
+        '\n  at SecretShutdownFrame (src/server.js:999:1)';
+
+      const forbiddenSecrets = [
+        'ShutDbPass88',
+        'cluster0.mongodb.net',
+        'AKIAIOSFODNN7EXAMPLE',
+        'shut_bearer_tok',
+        'eyJhbGciOiJIUzI1NiJ9',
+        'shutPayload',
+        'shutSig',
+        'ShutQueryPw77',
+        'ShutSigDeadBeef',
+        'SecretShutdownFrame',
+      ];
+
+      // 1. Standard shutdown path where server.close and closeDatabaseOnce fail with secrets
+      const normalLogs = [];
+      const normalExits = [];
+      const normalShutdown = createGracefulShutdown({
+        server: {
+          closeIdleConnections() {},
+          close(cb) {
+            cb(
+              Object.assign(new Error(`HTTP close failed ${secretPayload}`), {
+                name: 'SecretHttpErrorName99',
+                code: 'SECRET_HTTP_CODE',
+              })
+            );
+          },
+        },
+        closeDatabaseOnce: async () => {
+          throw Object.assign(new Error(`Mongo disconnect failed ${secretPayload}`), {
+            name: 'MongoNetworkError',
+            code: 'SECRET_DB_CODE',
+          });
+        },
+        shutdownTimeoutMs: 5000,
+        forcedDbGraceMs: 500,
+        logger: {
+          log: (m) => normalLogs.push(String(m)),
+          error: (m) => normalLogs.push(String(m)),
+        },
+        exit: (code) => normalExits.push(code),
+      });
+
+      await normalShutdown('SIGTERM');
+      assert.deepStrictEqual(normalExits, [1]);
+      assert.ok(normalLogs.includes('Received SIGTERM. Starting graceful shutdown...'));
+      const normalOutput = normalLogs.join('\n');
+      assert.ok(normalOutput.includes('[FATAL] event=shutdown_http_close_error category=runtime_error name=Error'));
+      assert.ok(normalOutput.includes('[FATAL] event=shutdown_db_close_error category=database_error name=MongoNetworkError'));
+      for (const secret of [...forbiddenSecrets, 'SecretHttpErrorName99', 'SECRET_HTTP_CODE', 'SECRET_DB_CODE']) {
+        assert.ok(!normalOutput.includes(secret), `Normal shutdown log leaked secret: ${secret}`);
+      }
+
+      // 2. Forced timeout shutdown path where closeAllConnections and closeDatabaseOnce fail with secrets
+      const forcedLogs = [];
+      const forcedExits = [];
+      let resolveExit;
+      const exitedPromise = new Promise((r) => {
+        resolveExit = r;
+      });
+      const forcedShutdown = createGracefulShutdown({
+        server: {
+          closeIdleConnections() {},
+          close() {
+            // Stalls deliberately until forceTimer triggers
+          },
+          closeAllConnections() {
+            throw Object.assign(new Error(`Force closeAllConnections failed ${secretPayload}`), {
+              name: 'SecretForceName42',
+            });
+          },
+        },
+        closeDatabaseOnce: async () => {
+          throw Object.assign(new Error(`Forced DB close failed ${secretPayload}`), {
+            name: 'MongoServerError',
+          });
+        },
+        shutdownTimeoutMs: 25,
+        forcedDbGraceMs: 25,
+        logger: {
+          log: (m) => forcedLogs.push(String(m)),
+          error: (m) => forcedLogs.push(String(m)),
+        },
+        exit: (code) => {
+          forcedExits.push(code);
+          resolveExit();
+        },
+      });
+
+      void forcedShutdown('SIGINT');
+      await exitedPromise;
+      assert.deepStrictEqual(forcedExits, [1]);
+      const forcedOutput = forcedLogs.join('\n');
+      assert.ok(forcedOutput.includes('Graceful shutdown timed out after 25ms; forcing remaining HTTP connections closed.'));
+      assert.ok(forcedOutput.includes('[FATAL] event=shutdown_force_close_http_error category=runtime_error name=Error'));
+      assert.ok(forcedOutput.includes('[FATAL] event=shutdown_forced_db_close_error category=database_error name=MongoServerError'));
+      for (const secret of [...forbiddenSecrets, 'SecretForceName42']) {
+        assert.ok(!forcedOutput.includes(secret), `Forced shutdown log leaked secret: ${secret}`);
+      }
+
+      // 3. Clean informational shutdown logs remain preserved
+      const cleanLogs = [];
+      const cleanExits = [];
+      const cleanShutdown = createGracefulShutdown({
+        server: {
+          closeIdleConnections() {},
+          close(cb) {
+            cb();
+          },
+        },
+        closeDatabaseOnce: async () => {},
+        shutdownTimeoutMs: 5000,
+        forcedDbGraceMs: 500,
+        logger: {
+          log: (m) => cleanLogs.push(String(m)),
+          error: (m) => cleanLogs.push(String(m)),
+        },
+        exit: (code) => cleanExits.push(code),
+      });
+
+      await cleanShutdown('SIGTERM');
+      assert.deepStrictEqual(cleanExits, [0]);
+      assert.deepStrictEqual(cleanLogs, [
+        'Received SIGTERM. Starting graceful shutdown...',
+        'Graceful shutdown completed cleanly.',
+      ]);
     });
 
     // -------------------------------------------------------------------------
