@@ -32,7 +32,9 @@ const mongooseModule = await import('mongoose');
 const mongoose = mongooseModule.default;
 
 const { default: app } = await import('../src/app.js');
-const { createProcessErrorHandlers, sanitizeFatalError } = await import('../src/server.js');
+const { createProcessErrorHandlers, sanitizeFatalError, formatFatalLogLine } = await import(
+  '../src/server.js'
+);
 const { createRequestLogger, resolveRequestId, resolveSafeRouteLabel } = await import(
   '../src/middlewares/requestLogger.js'
 );
@@ -262,13 +264,66 @@ async function run() {
       assert.strictEqual(resolveSafeRouteLabel({ originalUrl: '/foo?x=1' }), 'UNMATCHED_ROUTE');
     });
 
-    await check('R2-06: Process fatal error handlers sanitize URIs and enforce single-flight shutdown', async () => {
-      const sanitized = sanitizeFatalError(
-        new Error('Connection failed for mongodb+srv://admin:SuperSecretPass@cluster0.mongodb.net/eclab\nextra')
-      );
-      assert.ok(!sanitized.message.includes('SuperSecretPass'));
-      assert.ok(sanitized.message.includes('mongodb+srv://[REDACTED]@cluster0.mongodb.net/eclab'));
-      assert.ok(!sanitized.message.includes('\n'));
+    await check('R2-06: Process fatal error handlers sanitize secrets/non-Errors and enforce single-flight shutdown', async () => {
+      const sensitiveCases = [
+        {
+          input: Object.assign(
+            new Error('Connection failed for mongodb+srv://admin:SuperSecretPass@cluster0.mongodb.net/eclab\nextra'),
+            { name: 'MongooseServerSelectionError' }
+          ),
+          forbidden: ['SuperSecretPass', 'cluster0.mongodb.net', '\n'],
+          expectedCategory: 'database_error',
+        },
+        {
+          input: new Error('Upstream failed with Authorization Bearer secret_bearer_tok_987654'),
+          forbidden: ['secret_bearer_tok_987654'],
+        },
+        {
+          input: new Error('S3 error key AKIAIOSFODNN7EXAMPLE aws_secret_access_key=wJalrXUtnFEMI/K7MDENG'),
+          forbidden: ['AKIAIOSFODNN7EXAMPLE', 'wJalrXUtnFEMI/K7MDENG'],
+        },
+        {
+          input: new Error('Request failed https://api.example.com/hook?password=pwSecret99&secret=secVal88&X-Amz-Signature=sigDeadBeef'),
+          forbidden: ['pwSecret99', 'secVal88', 'sigDeadBeef'],
+        },
+        {
+          input: new Error('Header parse Cookie: eclab.sid=s%3ASessSecretABC; csrfToken=CsrfSecretXYZ'),
+          forbidden: ['SessSecretABC', 'CsrfSecretXYZ'],
+        },
+        {
+          input: Object.assign(new Error('Line one failure\n  at internalHandler (/app/secret.js:12:4)'), {
+            name: 'TypeError\nInjected',
+          }),
+          forbidden: ['\n', 'Injected', '/app/secret.js'],
+        },
+        {
+          input: 'raw string rejection with secret=StringRejectionSecret',
+          forbidden: ['StringRejectionSecret'],
+          expectedCategory: 'non_error_rejection',
+        },
+        {
+          input: { token: 'ObjRejectionSecret', password: 'ObjPasswordSecret' },
+          forbidden: ['ObjRejectionSecret', 'ObjPasswordSecret'],
+          expectedCategory: 'non_error_rejection',
+        },
+      ];
+
+      for (const testCase of sensitiveCases) {
+        const sanitized = sanitizeFatalError(testCase.input);
+        const formatted = formatFatalLogLine('unhandledRejection', sanitized);
+        assert.ok(!formatted.includes('\n') && !formatted.includes('\r'));
+        assert.ok(sanitized.category);
+        assert.ok(sanitized.name);
+        if (testCase.expectedCategory) {
+          assert.strictEqual(sanitized.category, testCase.expectedCategory);
+        }
+        for (const forbidden of testCase.forbidden) {
+          assert.ok(
+            !formatted.includes(forbidden) && !sanitized.message.includes(forbidden),
+            `Sanitized fatal log unexpectedly contained forbidden value: ${forbidden}`
+          );
+        }
+      }
 
       const logs = [];
       const shutdownCalls = [];
@@ -281,24 +336,28 @@ async function run() {
         exit: (code) => exitCalls.push(code),
       });
 
-      handlers.onUnhandledRejection(new Error('Async unhandled boom'));
-      handlers.onUncaughtException(new Error('Second uncaught boom'));
+      handlers.onUnhandledRejection(new Error('Async unhandled boom with token=SecretTokenOnce'));
+      handlers.onUncaughtException(new Error('Second uncaught boom should be suppressed'));
       await new Promise((resolve) => setTimeout(resolve, 10));
 
       assert.strictEqual(shutdownCalls.length, 1);
       assert.deepStrictEqual(shutdownCalls[0], { signal: 'unhandledRejection', code: 1 });
-      assert.strictEqual(logs.length, 2);
+      assert.strictEqual(logs.length, 1);
+      assert.ok(!logs[0].includes('SecretTokenOnce'));
+      assert.ok(logs[0].includes('[FATAL] event=unhandledRejection'));
 
       // Before HTTP server starts (no shutdown handler yet), exits cleanly with code 1
       const startupExits = [];
+      const startupLogs = [];
       const startupHandlers = createProcessErrorHandlers({
         getShutdownHandler: () => null,
-        logger: () => {},
+        logger: (msg) => startupLogs.push(msg),
         exit: (code) => startupExits.push(code),
       });
       startupHandlers.onUncaughtException(new Error('Early startup failure'));
       startupHandlers.onUnhandledRejection(new Error('Duplicate early failure'));
       assert.deepStrictEqual(startupExits, [1]);
+      assert.strictEqual(startupLogs.length, 1);
     });
 
     await check('R2-06: Isolated Node child process verifies unhandledRejection & uncaughtException exit cleanly', () => {
@@ -312,16 +371,17 @@ async function run() {
           },
         });
         process.on('unhandledRejection', onUnhandledRejection);
-        Promise.reject(new Error('child_rejection_mongodb://user:pass@localhost/eclab'));
+        Promise.reject(new Error('child_rejection mongodb://user:pass@localhost/eclab'));
       `;
       const child = spawnSync(process.execPath, ['--input-type=module', '-e', script], {
         env: { ...process.env, NODE_ENV: 'test' },
         encoding: 'utf8',
       });
       assert.strictEqual(child.status, 1);
-      assert.ok(child.stderr.includes('[FATAL] unhandledRejection: Error:'));
-      assert.ok(child.stderr.includes('mongodb://[REDACTED]@localhost/eclab'));
+      assert.ok(child.stderr.includes('[FATAL] event=unhandledRejection'));
+      assert.ok(child.stderr.includes('[REDACTED_DB_URI]'));
       assert.ok(!child.stderr.includes('user:pass'));
+      assert.ok(!child.stderr.includes('localhost/eclab'));
       assert.ok(child.stderr.includes('SHUTDOWN_INVOKED:unhandledRejection:1'));
     });
 

@@ -147,30 +147,98 @@ function getGracefulShutdownTimeoutMs() {
   return 10_000;
 }
 
+const SAFE_ERROR_NAME_PATTERN = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+const SAFE_ERROR_CODE_PATTERN = /^[A-Z0-9_]{2,32}$/;
+
+function redactSensitiveText(rawText) {
+  if (typeof rawText !== 'string') {
+    return '';
+  }
+
+  // Keep only the first line so embedded stack traces or multiline trailers are dropped completely
+  const firstLine = rawText.split(/[\r\n]+/, 1)[0] || '';
+
+  return firstLine
+    .replace(/[\t\x00-\x1f\x7f]+/g, ' ')
+    .replace(/\s+at\s+\S+\s+\([^)]*\)/g, '')
+    .replace(/(?:mongodb(?:\+srv)?|postgres(?:ql)?|mysql|redis|amqps?):\/\/\S+/gi, '[REDACTED_DB_URI]')
+    .replace(/:\/\/[^@\s/]+@/gi, '://[REDACTED]@')
+    .replace(/https?:\/\/\S*X-Amz-[^\s]*/gi, '[REDACTED_SIGNED_URL]')
+    .replace(/([?&][^=\s]+=)[^&\s]+/gi, '$1[REDACTED]')
+    .replace(/\b(?:Bearer|Basic)\s+[A-Za-z0-9\-._~+/]+=*/gi, '[REDACTED_AUTH_TOKEN]')
+    .replace(/\b(?:AKIA|ASIA|AROA|AIDA)[A-Z0-9]{16}\b/g, '[REDACTED_AWS_KEY]')
+    .replace(/\beyJ[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{6,}\.[A-Za-z0-9_-]{4,}\b/g, '[REDACTED_JWT]')
+    .replace(/\b(?:cookie|set-cookie)\b\s*[:=].*/gi, '[REDACTED_COOKIE]')
+    .replace(
+      /\b(password|passwd|pwd|secret|token|csrf(?:token)?|x-csrf-token|eclab\.sid|connect\.sid|session(?:id)?|sid|authorization|aws_secret_access_key|aws_access_key_id|api[_-]?key)\b\s*[:=]\s*(?:"[^"]*"|'[^']*'|[^\s,;]+)/gi,
+      '$1=[REDACTED]'
+    )
+    .trim()
+    .slice(0, 180);
+}
+
+function classifyFatalErrorCategory(err, code) {
+  if (!(err instanceof Error)) {
+    return 'non_error_rejection';
+  }
+  const name = typeof err.name === 'string' ? err.name : '';
+  if (name.includes('Mongo') || name.includes('Mongoose')) {
+    return 'database_error';
+  }
+  if (code && ['EACCES', 'EADDRINUSE', 'ECONNREFUSED', 'ECONNRESET', 'ETIMEDOUT', 'ENOTFOUND'].includes(code)) {
+    return 'network_or_port_error';
+  }
+  if (err.message && err.message.startsWith('FATAL:')) {
+    return 'configuration_error';
+  }
+  return 'runtime_error';
+}
+
 /**
- * Extracts a sanitized, bounded error summary safe for stderr logging without leaking secrets or URIs.
+ * Extracts a structured, allowlisted, and sanitized error summary safe for stderr logging
+ * without exposing stack traces, credentials, tokens, cookies, URIs, or non-Error payloads.
  */
 export function sanitizeFatalError(err) {
-  const name =
-    err && typeof err === 'object' && typeof err.name === 'string' && err.name.trim()
-      ? err.name.trim().slice(0, 64)
-      : 'Error';
-  const rawMessage =
-    err && typeof err === 'object' && typeof err.message === 'string'
-      ? err.message
-      : typeof err === 'string'
-        ? err
-        : 'Unknown fatal error';
-  const redactedMessage = rawMessage
-    .replace(/:\/\/[^@\s/]+@/g, '://[REDACTED]@')
-    .replace(/[\r\n]+/g, ' ')
-    .trim()
-    .slice(0, 300);
+  if (!(err instanceof Error)) {
+    return {
+      category: 'non_error_rejection',
+      name: 'NonErrorRejection',
+      code: null,
+      message: 'Non-Error rejection value redacted',
+    };
+  }
+
+  const rawName = typeof err.name === 'string' ? err.name.trim() : '';
+  const name = SAFE_ERROR_NAME_PATTERN.test(rawName) ? rawName : 'Error';
+
+  const rawCode = typeof err.code === 'string' ? err.code.trim().toUpperCase() : '';
+  const code = SAFE_ERROR_CODE_PATTERN.test(rawCode) ? rawCode : null;
+
+  const category = classifyFatalErrorCategory(err, code);
+  const sanitizedMessage = redactSensitiveText(err.message);
 
   return {
+    category,
     name,
-    message: redactedMessage || 'Unknown fatal error',
+    code,
+    message: sanitizedMessage || 'Unexpected fatal error',
   };
+}
+
+/**
+ * Formats a structured, single-line sanitized fatal error log string.
+ */
+export function formatFatalLogLine(eventType, safeErr, prefix = '[FATAL]') {
+  const parts = [
+    `${prefix} event=${eventType}`,
+    `category=${safeErr.category}`,
+    `name=${safeErr.name}`,
+  ];
+  if (safeErr.code) {
+    parts.push(`code=${safeErr.code}`);
+  }
+  parts.push(`message=${safeErr.message}`);
+  return parts.join(' ');
 }
 
 /**
@@ -185,29 +253,25 @@ export function createProcessErrorHandlers({
   let fatalHandled = false;
 
   const triggerFatalShutdown = (eventType, err) => {
-    const safeErr = sanitizeFatalError(err);
-    logger(`[FATAL] ${eventType}: ${safeErr.name}: ${safeErr.message}`);
-
     if (fatalHandled) {
       return;
     }
     fatalHandled = true;
+
+    const safeErr = sanitizeFatalError(err);
+    logger(formatFatalLogLine(eventType, safeErr));
 
     const shutdown = typeof getShutdownHandler === 'function' ? getShutdownHandler() : null;
     if (typeof shutdown === 'function') {
       try {
         Promise.resolve(shutdown(eventType, 1)).catch((shutdownErr) => {
           const safeShutdownErr = sanitizeFatalError(shutdownErr);
-          logger(
-            `[FATAL] Shutdown failure after ${eventType}: ${safeShutdownErr.name}: ${safeShutdownErr.message}`
-          );
+          logger(formatFatalLogLine(`${eventType}_shutdown_failure`, safeShutdownErr));
           exit(1);
         });
       } catch (syncShutdownErr) {
         const safeSyncErr = sanitizeFatalError(syncShutdownErr);
-        logger(
-          `[FATAL] Synchronous shutdown failure after ${eventType}: ${safeSyncErr.name}: ${safeSyncErr.message}`
-        );
+        logger(formatFatalLogLine(`${eventType}_sync_shutdown_failure`, safeSyncErr));
         exit(1);
       }
       return;
@@ -415,7 +479,7 @@ const startServer = async () => {
     // Graceful error handling for server startup failures
     server.on('error', (error) => {
       if (error.syscall !== 'listen') {
-        console.error('Server encountered an error:', error);
+        console.error(formatFatalLogLine('server_error', sanitizeFatalError(error)));
         process.exit(1);
       }
 
@@ -429,12 +493,12 @@ const startServer = async () => {
           process.exit(1);
           break;
         default:
-          console.error('Server failed to start:', error.message);
+          console.error(formatFatalLogLine('server_listen_error', sanitizeFatalError(error)));
           process.exit(1);
       }
     });
   } catch (error) {
-    console.error('Server initialization failed:', error.message);
+    console.error(formatFatalLogLine('server_init_error', sanitizeFatalError(error)));
     process.exit(1);
   }
 };
